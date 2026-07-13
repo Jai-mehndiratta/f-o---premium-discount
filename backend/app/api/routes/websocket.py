@@ -1,6 +1,5 @@
 import asyncio
 import json
-import logging
 import time
 from typing import Dict, Set, Any, Optional
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect, Depends

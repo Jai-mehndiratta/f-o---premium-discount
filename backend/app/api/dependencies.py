@@ -3,7 +3,6 @@ from app.config import settings
 from app.cache.base import BaseCache
 from app.cache.in_memory import InMemoryCache
 from app.broker.base import BaseBrokerClient
-from app.broker.dummy import DummyBrokerClient
 from app.broker.simulated import SimulatedBrokerClient
 from app.broker.kite import KiteBrokerClient
 from app.broker.fyers import FyersBrokerClient
@@ -14,7 +13,7 @@ from app.db.session import SessionLocal
 _cache_instance = InMemoryCache()
 
 # Dynamic Dependency Injection of the active Broker Client
-_broker_instance = DummyBrokerClient()
+_broker_instance: BaseBrokerClient = SimulatedBrokerClient()
 broker_type = settings.BROKER_CLIENT_TYPE.lower().strip()
 
 if broker_type == "simulated":

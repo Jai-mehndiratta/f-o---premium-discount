@@ -1,5 +1,3 @@
-import logging
-from typing import List
 from sqlalchemy import func
 from sqlalchemy.orm import sessionmaker
 from app.broker.base import BaseBrokerClient
