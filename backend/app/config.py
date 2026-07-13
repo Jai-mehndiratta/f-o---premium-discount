@@ -28,8 +28,8 @@ class Settings(BaseSettings):
     
     # Market Data
     LOT_SIZE_FILE_PATH: str = Field(
-        default="backend/data/lot_sizes.csv",
-        description="Path to local static lot size CSV file"
+        default="data/lot_sizes.csv",
+        description="Path to local static lot size CSV file (relative to backend dir)"
     )
     
     WS_PUSH_INTERVAL: float = Field(
@@ -37,7 +37,10 @@ class Settings(BaseSettings):
         description="WebSocket broadcast throttling interval in seconds"
     )
     
-    CORS_ORIGINS: List[str] = ["http://localhost:3000", "http://localhost:3001", "*"]
+    CORS_ORIGINS: List[str] = Field(
+        default=["http://localhost:3000", "http://localhost:3001"],
+        description="Allowed CORS origins (comma-separated in env, e.g. 'http://localhost:3000,https://myapp.com')"
+    )
     
     # Extensible credentials placeholders
     BROKER_API_KEY: str = ""

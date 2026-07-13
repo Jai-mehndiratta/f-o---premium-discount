@@ -1,5 +1,6 @@
 import os
 import io
+import re
 import zipfile
 import urllib.request
 import csv
@@ -11,6 +12,14 @@ from app.utils.logger import setup_logger
 from app.utils.retry import retry_sync
 
 logger = setup_logger("shoonya_sync_service")
+
+# NSE test symbols: e.g. "011NSETEST", "181NSETEST"
+_TEST_SYMBOL_RE = re.compile(r"^\d+NSETEST$", re.IGNORECASE)
+
+
+def _is_test_symbol(symbol: str) -> bool:
+    """Return True if the symbol matches a known NSE test-instrument pattern."""
+    return bool(_TEST_SYMBOL_RE.match(symbol))
 
 class ShoonyaSyncService:
     """
@@ -52,8 +61,8 @@ class ShoonyaSyncService:
         # Map Symbol -> Token for NSE Equity
         equity_map = {}
         for inst in nse_instruments:
-            # We filter for EQ series (standard equity)
-            if inst.get("Series") == "EQ" or inst.get("Instrument") == "INDEX":
+            # Filter for EQ (standard equity) and INDEX instruments
+            if inst.get("Instrument") in ("EQ", "INDEX"):
                 sym = inst.get("Symbol")
                 tok = inst.get("Token")
                 if sym and tok:
@@ -75,6 +84,10 @@ class ShoonyaSyncService:
             db.flush()
 
             for sym, contracts in underlyings.items():
+                # Skip NSE test instruments (e.g. "011NSETEST")
+                if _is_test_symbol(sym):
+                    continue
+
                 # Sort contracts by Expiry date to find the 3 closest expiries
                 # Expiry format in Shoonya files is typically DD-MMM-YYYY or YYYY-MM-DD
                 # We will parse it dynamically

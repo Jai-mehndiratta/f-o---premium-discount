@@ -12,7 +12,7 @@ export interface CompanyMarketData {
 
 export type ConnectionStatus = "connecting" | "connected" | "disconnected" | "reconnecting";
 
-export function useWebSocket(url: string = "ws://localhost:8000/ws") {
+export function useWebSocket(url: string = process.env.NEXT_PUBLIC_WS_URL || "ws://localhost:8000/ws") {
   const [data, setData] = useState<Record<string, CompanyMarketData>>({});
   const [status, setStatus] = useState<ConnectionStatus>("disconnected");
   const [lastUpdated, setLastUpdated] = useState<number | null>(null);

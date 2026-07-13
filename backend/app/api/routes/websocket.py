@@ -58,32 +58,33 @@ class WebSocketManager:
     async def connect(self, websocket: WebSocket) -> None:
         """Accepts a client WebSocket, sends a full snapshot, and registers it."""
         await websocket.accept()
+
+        # Fetch snapshot outside the lock (cache has its own lock)
+        snapshot = await self.cache.get_snapshot()
+
+        payload = {
+            "type": "snapshot",
+            "timestamp": time.time(),
+            "data": snapshot,
+        }
+
         async with self._lock:
             self.active_connections.add(websocket)
             self._client_states[websocket] = {}
-            
-            # Send full initial snapshot immediately to build table layout
-            snapshot = await self.cache.get_snapshot()
-            
-            payload = {
-                "type": "snapshot",
-                "timestamp": time.time(),
-                "data": snapshot
-            }
-            await websocket.send_text(json.dumps(payload))
-            
-            # Seed client last sent state tracking
+
+            # Seed client last-sent state so the first delta is a true diff
             client_state = {}
             for symbol, val in snapshot.items():
                 client_state[symbol] = {
                     "cmp": val["cmp"],
                     "current_percent": val["current_percent"],
                     "next_percent": val["next_percent"],
-                    "far_percent": val["far_percent"]
+                    "far_percent": val["far_percent"],
                 }
             self._client_states[websocket] = client_state
-            
-            logger.info(f"Client WS connected. Active clients: {len(self.active_connections)}")
+
+        await websocket.send_text(json.dumps(payload))
+        logger.info(f"Client WS connected. Active clients: {len(self.active_connections)}")
 
     async def disconnect(self, websocket: WebSocket) -> None:
         """Unregisters client connection."""
@@ -94,69 +95,81 @@ class WebSocketManager:
 
     async def _broadcast_loop(self) -> None:
         """
-        Background loop pushing delta updates to connected clients.
-        Sends only changed fields for changed symbols since the client's last update.
+        Background loop pushing delta updates to all connected clients concurrently.
+        Each client receives only the fields that changed since its last update.
+        Uses asyncio.gather to avoid head-of-line blocking across clients,
+        so 50+ concurrent viewers don't delay each other.
         """
         while self._is_running:
             try:
                 await asyncio.sleep(settings.WS_PUSH_INTERVAL)
-                
+
                 if not self.active_connections:
                     continue
-                
-                # Fetch fresh snapshot from Cache Layer
+
+                # Fetch fresh snapshot from Cache Layer (shared across all clients)
                 current_snapshot = await self.cache.get_snapshot()
-                
+
                 async with self._lock:
                     connections = list(self.active_connections)
-                    
-                for ws in connections:
+
+                async def _send_to_client(ws: WebSocket) -> None:
+                    """Compute diff for one client, send delta, and update its state."""
                     try:
-                        last_state = self._client_states.get(ws, {})
-                        delta = {}
-                        
+                        async with self._lock:
+                            last_state = dict(self._client_states.get(ws, {}))
+
+                        delta: Dict[str, Dict[str, Any]] = {}
+
                         for symbol, current_data in current_snapshot.items():
                             last_data = last_state.get(symbol)
-                            
+
                             if not last_data:
-                                # First time pushing this symbol to client
+                                # First time this symbol is sent to this client
                                 delta[symbol] = {
                                     "cmp": current_data["cmp"],
                                     "current_percent": current_data["current_percent"],
                                     "next_percent": current_data["next_percent"],
-                                    "far_percent": current_data["far_percent"]
+                                    "far_percent": current_data["far_percent"],
                                 }
                             else:
-                                # Diff fields: only include keys that have changed values
+                                # Only include fields whose values actually changed
                                 changed_fields = {}
-                                for key in ["cmp", "current_percent", "next_percent", "far_percent"]:
+                                for key in ("cmp", "current_percent", "next_percent", "far_percent"):
                                     if current_data[key] != last_data.get(key):
                                         changed_fields[key] = current_data[key]
-                                
                                 if changed_fields:
                                     delta[symbol] = changed_fields
-                                    
+
                         # Only send if there are changes to push
                         if delta:
                             payload = {
                                 "type": "delta",
                                 "timestamp": time.time(),
-                                "data": delta
+                                "data": delta,
                             }
                             await ws.send_text(json.dumps(payload))
-                            
-                            # Update client state tracking record
-                            for symbol, fields in delta.items():
-                                if symbol not in last_state:
-                                    last_state[symbol] = {}
-                                last_state[symbol].update(fields)
-                            self._client_states[ws] = last_state
-                            
+
+                            # Persist updated state under the lock
+                            async with self._lock:
+                                state = self._client_states.get(ws, {})
+                                for symbol, fields in delta.items():
+                                    if symbol not in state:
+                                        state[symbol] = {}
+                                    state[symbol].update(fields)
+                                self._client_states[ws] = state
+
                     except (WebSocketDisconnect, ConnectionResetError):
                         await self.disconnect(ws)
                     except Exception as e:
                         logger.error(f"Error broadcasting diff to client: {e}")
-                        
+
+                # Fire all client sends concurrently — no head-of-line blocking
+                await asyncio.gather(
+                    *[_send_to_client(ws) for ws in connections],
+                    return_exceptions=True,
+                )
+
             except asyncio.CancelledError:
                 break
             except Exception as e:

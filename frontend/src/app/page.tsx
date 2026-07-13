@@ -14,14 +14,17 @@ export default function DashboardPage() {
   const [bootstrapData, setBootstrapData] = useState<Record<string, CompanyMarketData>>({});
   const [isBootstrapLoading, setIsBootstrapLoading] = useState(true);
   
+  const WS_URL = process.env.NEXT_PUBLIC_WS_URL || "ws://localhost:8000/ws";
+  const API_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
+
   // Connect to live WebSocket stream
-  const { data: wsData, status, lastUpdated } = useWebSocket("ws://localhost:8000/ws");
+  const { data: wsData, status, lastUpdated } = useWebSocket(WS_URL);
 
   // Fetch initial static bootstrap metadata from REST API
   useEffect(() => {
     async function fetchBootstrap() {
       try {
-        const res = await fetch("http://localhost:8000/api/bootstrap");
+        const res = await fetch(`${API_URL}/api/bootstrap`);
         if (res.ok) {
           const list = await res.json();
           const mapped: Record<string, CompanyMarketData> = {};
