@@ -37,6 +37,14 @@ elif broker_type == "shoonya":
         api_key=settings.SHOONYA_API_KEY,
         totp_secret=settings.SHOONYA_TOTP_SECRET
     )
+elif broker_type == "angel_one":
+    from app.broker.angel_one import AngelOneBrokerClient
+    _broker_instance = AngelOneBrokerClient(
+        api_key=settings.ANGEL_API_KEY,
+        client_id=settings.ANGEL_CLIENT_ID,
+        mpin=settings.ANGEL_MPIN,
+        totp_secret=settings.ANGEL_TOTP_SECRET,
+    )
 
 # Inject Cache, Broker, and SQLAlchemy Session Local into MarketDataService
 _market_data_service_instance = MarketDataService(

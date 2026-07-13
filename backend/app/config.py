@@ -53,6 +53,12 @@ class Settings(BaseSettings):
     SHOONYA_API_KEY: str = ""
     SHOONYA_TOTP_SECRET: str = ""
 
+    # Angel One Credentials
+    ANGEL_API_KEY: str = ""
+    ANGEL_CLIENT_ID: str = ""
+    ANGEL_MPIN: str = ""
+    ANGEL_TOTP_SECRET: str = ""
+
     model_config = SettingsConfigDict(
         env_file=".env",
         env_file_encoding="utf-8",
