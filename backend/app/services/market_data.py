@@ -1,5 +1,6 @@
 import logging
 from typing import List
+from sqlalchemy import func
 from sqlalchemy.orm import sessionmaker
 from app.broker.base import BaseBrokerClient
 from app.cache.base import BaseCache
@@ -14,11 +15,11 @@ class MarketDataService:
     Coordinates incoming broker ticks and caches calculated values.
     Uses constructor Dependency Injection for complete loose coupling.
     """
-    
+
     def __init__(
-        self, 
-        broker_client: BaseBrokerClient, 
-        cache: BaseCache, 
+        self,
+        broker_client: BaseBrokerClient,
+        cache: BaseCache,
         session_maker: sessionmaker
     ):
         self.broker = broker_client
@@ -32,23 +33,27 @@ class MarketDataService:
         """
         if self.is_running:
             return
-            
+
         logger.info("Starting Market Data Service...")
         self.is_running = True
-        
+
         # 1. Fetch static F&O contracts from DB
         db = self.session_maker()
         try:
-            # Select distinct active F&O company symbols and their current lot sizes
+            # Select active companies with their lot size.
+            # GROUP BY ensures one row per symbol even with multiple expiry months
+            # (lot sizes are identical across expiries for the same underlying).
             records = db.query(
                 Company.symbol,
                 Company.name,
-                LotSize.lot_size
+                func.min(LotSize.lot_size).label("lot_size")
             ).join(
                 LotSize, Company.symbol == LotSize.symbol
             ).filter(
                 Company.is_active == True
-            ).distinct(Company.symbol).all()
+            ).group_by(
+                Company.symbol, Company.name
+            ).order_by(Company.symbol).all()
             
             if not records:
                 logger.warning(

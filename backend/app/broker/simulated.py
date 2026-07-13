@@ -7,59 +7,28 @@ from app.utils.logger import setup_logger
 
 logger = setup_logger("simulated_broker")
 
-# Realistic seed prices (INR) for Indian F&O underlyings — July 2026 approximations
-SEED_PRICES: Dict[str, float] = {
-    "RELIANCE": 2920.0,
-    "TCS": 4150.0,
-    "INFY": 1850.0,
-    "HDFCBANK": 1920.0,
-    "ICICIBANK": 1380.0,
-    "SBIN": 785.0,
-    "BHARTIENT": 1780.0,
-    "ITC": 435.0,
-    "LT": 3520.0,
-    "HINDUNILVR": 2380.0,
-    "AXISBANK": 1220.0,
-    "KOTAKBANK": 1860.0,
-    "BAJFINANCE": 8950.0,
-    "ASIANPAINT": 2280.0,
-    "HCLTECH": 1920.0,
-    "MARUTI": 12800.0,
-    "SUNPHARMA": 1850.0,
-    "TATAMOTORS": 720.0,
-    "NTPC": 345.0,
-    "COALINDIA": 395.0,
-    "ONGC": 245.0,
-    "POWERGRID": 310.0,
-    "TITAN": 3450.0,
-    "ADANIENT": 2950.0,
-    "JSWSTEEL": 960.0,
-    "TATASTEEL": 148.0,
-    "ULTRACEMCO": 11200.0,
-    "NESTLEIND": 2280.0,
-    "GRASIM": 2650.0,
-    "TECHM": 1680.0,
-    "INDUSINDBK": 1020.0,
-    "BAJAJFINSV": 1950.0,
-    "CIPLA": 1580.0,
-    "DIVISLAB": 5850.0,
-    "WIPRO": 465.0,
-    "APOLLOHOSP": 6950.0,
-    "M&M": 2880.0,
-    "BPCL": 305.0,
-    "ADANIPORTS": 1380.0,
-    "HEROMOTOCO": 5450.0,
-    "JSPL": 920.0,
-    "SAIL": 112.0,
-    "VEDL": 440.0,
-    "GAIL": 195.0,
-    "TATACOMM": 1680.0,
-    "PIDILITIND": 2750.0,
-    "EICHERMOT": 5200.0,
-    "DRREDDY": 6450.0,
-    "CONCOR": 780.0,
-    "ESCORTS": 3350.0,
-}
+
+def _generate_seed(symbol: str) -> float:
+    """
+    Deterministically generate a realistic seed price (INR) for any F&O symbol.
+    Uses hash of symbol to produce a stable price in the range ~80 – 15,000 INR,
+    so every symbol gets a unique but reproducible baseline without a hardcoded list.
+    """
+    h = abs(hash(symbol))
+    # Map hash into a price range that covers most Indian stocks:
+    #   bucket 0 (20%):    80 –   500  (low-price: SAIL, GAIL, ONGC, etc.)
+    #   bucket 1 (30%):   500 –  2000  (mid-price: INFY, SBIN, ITC, etc.)
+    #   bucket 2 (35%):  2000 –  6000  (large-cap: RELIANCE, TCS, LT, etc.)
+    #   bucket 3 (15%):  6000 – 15000  (high-value: MARUTI, ULTRACEMCO, etc.)
+    bucket = (h % 100) / 100.0
+    if bucket < 0.20:
+        return round(80.0 + (h % 420) * (420.0 / 420.0) + (h % 73), 2)
+    elif bucket < 0.50:
+        return round(500.0 + (h % 1500) * (1500.0 / 1500.0) + (h % 251), 2)
+    elif bucket < 0.85:
+        return round(2000.0 + (h % 4000) * (4000.0 / 4000.0) + (h % 317), 2)
+    else:
+        return round(6000.0 + (h % 9000) * (9000.0 / 9000.0) + (h % 491), 2)
 
 
 class SimulatedBrokerClient(BaseBrokerClient):
@@ -129,7 +98,7 @@ class SimulatedBrokerClient(BaseBrokerClient):
 
         # Seed spot prices and premium factors for newly subscribed symbols
         for symbol in new_symbols:
-            base = SEED_PRICES.get(symbol, 1000.0 + random.uniform(-200, 800))
+            base = _generate_seed(symbol)
             self._spot_prices[symbol] = base
             self._premium_factors[symbol] = {
                 leg: random.uniform(*band)
@@ -189,7 +158,7 @@ class SimulatedBrokerClient(BaseBrokerClient):
                     pct_move = random.gauss(0, self.SPOT_VOLATILITY)
                     new_spot = current_spot * (1 + pct_move)
                     # Clamp to prevent negative or absurd values
-                    seed = SEED_PRICES.get(symbol, 1000.0)
+                    seed = _generate_seed(symbol)
                     new_spot = max(seed * 0.70, min(seed * 1.40, new_spot))
                     self._spot_prices[symbol] = new_spot
 

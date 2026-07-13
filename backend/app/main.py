@@ -33,35 +33,30 @@ async def lifespan(app: FastAPI):
         logger.critical(f"Failed to create database schema: {e}", exc_info=True)
         raise e
 
-    # 2. Seed/Sync metadata
+    # 2. Seed/Sync metadata — always try Shoonya public master first (no auth required)
     db = SessionLocal()
     try:
-        is_shoonya = settings.BROKER_CLIENT_TYPE.lower().strip() == "shoonya"
-        if is_shoonya:
-            logger.info("Shoonya broker client active. Syncing live instrument master data...")
-            try:
-                company_count, lot_size_count = ShoonyaSyncService.sync_master_data(db)
-                logger.info(f"Live Shoonya sync completed. {company_count} companies and {lot_size_count} contracts loaded.")
-            except Exception as e:
-                logger.error(f"Failed to sync Shoonya master data on startup: {e}. Falling back to CSV seeding.")
-                company_count = db.query(Company).count()
-                if company_count == 0:
-                    LotSizeService.sync_from_csv(settings.LOT_SIZE_FILE_PATH, db)
-        else:
+        logger.info("Syncing live F&O instrument master data from Shoonya public API...")
+        try:
+            company_count, lot_size_count = ShoonyaSyncService.sync_master_data(db)
+            logger.info(f"Live Shoonya sync completed. {company_count} companies and {lot_size_count} contracts loaded.")
+        except Exception as e:
+            logger.error(f"Failed to sync Shoonya master data on startup: {e}.", exc_info=True)
             company_count = db.query(Company).count()
             if company_count == 0:
-                logger.info(f"Database empty. Seeding contracts from: {settings.LOT_SIZE_FILE_PATH}")
+                logger.info(f"Database empty — falling back to CSV seeding from: {settings.LOT_SIZE_FILE_PATH}")
                 LotSizeService.sync_from_csv(settings.LOT_SIZE_FILE_PATH, db)
             else:
-                logger.info(f"Database contains {company_count} active F&O company records.")
+                logger.info(f"Database contains {company_count} existing records; skipping CSV fallback.")
     except Exception as e:
         logger.error(f"Failed to run contract seeding/sync on startup: {e}")
     finally:
         db.close()
 
-    # 3. Start Daily Shoonya Sync Scheduler if broker is Shoonya
+    # 3. Start Daily Shoonya Sync Scheduler only for Shoonya broker mode
     sync_task = None
-    if settings.BROKER_CLIENT_TYPE.lower().strip() == "shoonya":
+    is_shoonya = settings.BROKER_CLIENT_TYPE.lower().strip() == "shoonya"
+    if is_shoonya:
         sync_task = asyncio.create_task(daily_sync_scheduler())
 
     # 4. Start Presentation Layer WebSocket Manager
