@@ -1,4 +1,3 @@
-from fastapi import Depends
 from app.config import settings
 from app.cache.base import BaseCache
 from app.cache.in_memory import InMemoryCache
