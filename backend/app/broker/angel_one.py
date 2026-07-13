@@ -119,6 +119,31 @@ class AngelOneBrokerClient(BaseBrokerClient):
             self._listener_task = None
         logger.info("Angel One disconnected.")
 
+    async def reconnect(self) -> None:
+        """
+        Full re-authentication cycle — used by the daily scheduler to refresh
+        tokens that expire at midnight. Disconnects, re-logs in, reconnects,
+        and re-subscribes to all previously subscribed symbols.
+        """
+        logger.info("Angel One daily token refresh: re-authenticating...")
+        await self.disconnect()
+
+        # Clear stale state
+        self._token_map.clear()
+        self._price_buffer.clear()
+        self.jwt_token = None
+        self.feed_token = None
+
+        # Reconnect with fresh tokens (re-subscribes existing symbols)
+        await self.connect()
+
+        if self.subscribed_symbols:
+            # connect() starts the WS loop; subscribe is async and needs the WS ready
+            await asyncio.sleep(2.0)  # brief wait for WS handshake
+            await self.subscribe(self.subscribed_symbols)
+
+        logger.info("Angel One daily token refresh complete.")
+
     async def subscribe(self, symbols: List[str]) -> None:
         self.subscribed_symbols.extend(symbols)
         if not self.is_connected or not self._ws:
@@ -403,3 +428,39 @@ class AngelOneBrokerClient(BaseBrokerClient):
         except Exception as e:
             logger.error(f"Failed to download Angel One scrip master: {e}")
             self._scrip_master = []
+
+
+# ── Daily re-auth scheduler (module-level) ──────────────────────────
+
+async def angel_one_daily_reauth(broker: AngelOneBrokerClient):
+    """
+    Background loop that re-authenticates with Angel One daily at 8:15 AM,
+    since Angel One tokens expire at midnight.
+    """
+    import asyncio as aio
+    from datetime import datetime, time, timedelta
+
+    logger.info("Angel One daily re-auth scheduler started.")
+
+    while True:
+        try:
+            now = datetime.now()
+            target = datetime.combine(now.date(), time(8, 15, 0))
+            if now >= target:
+                target += timedelta(days=1)
+
+            sleep_s = (target - now).total_seconds()
+            logger.info(
+                f"Next Angel One re-auth at {target} (in {sleep_s:.0f}s)"
+            )
+            await aio.sleep(sleep_s)
+
+            logger.info("Triggering daily Angel One token refresh...")
+            await broker.reconnect()
+
+        except aio.CancelledError:
+            logger.info("Angel One daily re-auth scheduler cancelled.")
+            break
+        except Exception as e:
+            logger.error(f"Angel One re-auth scheduler error: {e}", exc_info=True)
+            await aio.sleep(60.0)

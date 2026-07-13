@@ -53,11 +53,19 @@ async def lifespan(app: FastAPI):
     finally:
         db.close()
 
-    # 3. Start Daily Shoonya Sync Scheduler only for Shoonya broker mode
+    # 3. Start broker-specific daily schedulers
+    broker_type = settings.BROKER_CLIENT_TYPE.lower().strip()
     sync_task = None
-    is_shoonya = settings.BROKER_CLIENT_TYPE.lower().strip() == "shoonya"
-    if is_shoonya:
+    reauth_task = None
+
+    if broker_type == "shoonya":
         sync_task = asyncio.create_task(daily_sync_scheduler())
+    elif broker_type == "angel_one":
+        from app.broker.angel_one import angel_one_daily_reauth
+        from app.api.dependencies import get_broker
+        reauth_task = asyncio.create_task(
+            angel_one_daily_reauth(get_broker())
+        )
 
     # 4. Start Presentation Layer WebSocket Manager
     await ws_manager.start()
@@ -67,18 +75,19 @@ async def lifespan(app: FastAPI):
     await market_data_service.start()
 
     logger.info("Dashboard API is online and accepting connections.")
-    
+
     yield
-    
+
     logger.info("Shutting down F&O Analytics Dashboard backend...")
     # Stop services in reverse sequence
-    if sync_task:
-        logger.info("Stopping daily Shoonya sync task...")
-        sync_task.cancel()
-        try:
-            await sync_task
-        except asyncio.CancelledError:
-            pass
+    for task, name in [(sync_task, "Shoonya sync"), (reauth_task, "Angel One re-auth")]:
+        if task:
+            logger.info(f"Stopping {name} task...")
+            task.cancel()
+            try:
+                await task
+            except asyncio.CancelledError:
+                pass
     await market_data_service.stop()
     await ws_manager.stop()
     logger.info("Server shutdown complete.")

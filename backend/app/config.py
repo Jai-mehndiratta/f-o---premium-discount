@@ -1,8 +1,15 @@
 import os
-import json
-from typing import List, Any
+from typing import List
 from pydantic_settings import BaseSettings, SettingsConfigDict
-from pydantic import Field, field_validator
+from pydantic import Field
+
+
+def _parse_cors(raw: str) -> List[str]:
+    """Split a comma-separated CORS origins string into a list."""
+    if not raw or not raw.strip():
+        return ["http://localhost:3000"]
+    return [o.strip() for o in raw.split(",") if o.strip()]
+
 
 class Settings(BaseSettings):
     # App Settings
@@ -37,26 +44,17 @@ class Settings(BaseSettings):
         description="WebSocket broadcast throttling interval in seconds"
     )
 
-    CORS_ORIGINS: List[str] = Field(
-        default_factory=lambda: ["http://localhost:3000", "http://localhost:3001"],
-        description="Allowed CORS origins — comma-separated in env, e.g. 'http://localhost:3000,https://myapp.com'"
+    # Use str here so Render env vars (plain text) work directly —
+    # parsed into a list via the helper above
+    CORS_ORIGINS_RAW: str = Field(
+        default="http://localhost:3000",
+        alias="CORS_ORIGINS",
+        description="Allowed CORS origins — comma-separated, e.g. 'http://localhost:3000,https://myapp.com'"
     )
 
-    @field_validator("CORS_ORIGINS", mode="before")
-    @classmethod
-    def _parse_cors_origins(cls, v: Any) -> List[str]:
-        """Accept both JSON list and comma-separated string from env vars."""
-        if isinstance(v, str):
-            v = v.strip()
-            if v.startswith("["):
-                try:
-                    return json.loads(v)
-                except json.JSONDecodeError:
-                    pass
-            return [origin.strip() for origin in v.split(",") if origin.strip()]
-        if isinstance(v, list):
-            return v
-        return [str(v)]
+    @property
+    def CORS_ORIGINS(self) -> List[str]:
+        return _parse_cors(self.CORS_ORIGINS_RAW)
 
     # Extensible credentials placeholders
     BROKER_API_KEY: str = ""
