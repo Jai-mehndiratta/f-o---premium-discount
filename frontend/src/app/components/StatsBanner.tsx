@@ -3,11 +3,16 @@ import { CompanyMarketData } from "../hooks/useWebSocket";
 
 interface StatsBannerProps {
   data: Record<string, CompanyMarketData>;
+  historicalStats?: {
+    yesterday_avg_premium: number;
+    yesterday_vix: number;
+  };
 }
 
-export default function StatsBanner({ data }: StatsBannerProps) {
+export default function StatsBanner({ data, historicalStats }: StatsBannerProps) {
   const stats = useMemo(() => {
-    const list = Object.values(data).filter(item => item.cmp > 0);
+    // Filter out INDIAVIX and symbols with no price
+    const list = Object.values(data).filter(item => item.cmp > 0 && item.symbol !== "INDIAVIX");
     const total = list.length;
     
     if (total === 0) {
@@ -15,60 +20,59 @@ export default function StatsBanner({ data }: StatsBannerProps) {
         total: 0,
         premiumCount: 0,
         discountCount: 0,
-        avgPremium: 0,
-        topPremiumSymbol: "—",
-        topPremiumVal: 0,
-        topDiscountSymbol: "—",
-        topDiscountVal: 0,
+        weightedAvgPremium: 0,
+        topDiscounted: [],
       };
     }
 
     let premiumCount = 0;
     let discountCount = 0;
-    let sumPremium = 0;
-    
-    let topPremiumSymbol = "—";
-    let topPremiumVal = -Infinity;
-    
-    let topDiscountSymbol = "—";
-    let topDiscountVal = Infinity;
+    let sumWeightedPercent = 0;
+    let sumWeight = 0;
 
     list.forEach((item) => {
       const cur = item.current_percent;
-      sumPremium += cur;
-      
       if (cur > 0) {
         premiumCount++;
       } else if (cur < 0) {
         discountCount++;
       }
 
-      if (cur > topPremiumVal) {
-        topPremiumVal = cur;
-        topPremiumSymbol = item.symbol;
-      }
-      if (cur < topDiscountVal) {
-        topDiscountVal = cur;
-        topDiscountSymbol = item.symbol;
-      }
+      const weight = item.cmp * item.lot_size;
+      sumWeightedPercent += cur * weight;
+      sumWeight += weight;
     });
+
+    const weightedAvgPremium = sumWeight > 0 ? (sumWeightedPercent / sumWeight) : 0.0;
+
+    // Get top 5 discounted stocks (most negative current_percent first)
+    const topDiscounted = [...list]
+      .filter(item => item.current_percent < 0)
+      .sort((a, b) => a.current_percent - b.current_percent)
+      .slice(0, 5);
 
     return {
       total,
       premiumCount,
       discountCount,
-      avgPremium: sumPremium / total,
-      topPremiumSymbol,
-      topPremiumVal: topPremiumVal === -Infinity ? 0 : topPremiumVal,
-      topDiscountSymbol,
-      topDiscountVal: topDiscountVal === Infinity ? 0 : topDiscountVal,
+      weightedAvgPremium,
+      topDiscounted,
     };
   }, [data]);
 
+  // Current VIX details
+  const currentVix = data["INDIAVIX"]?.cmp ?? 0.0;
+  const yesterdayVix = historicalStats?.yesterday_vix ?? 14.5;
+  const vixPercentChange = yesterdayVix > 0 ? ((currentVix - yesterdayVix) / yesterdayVix) * 100 : 0.0;
+
+  // Yesterday comparison for average premium
+  const yesterdayPremium = historicalStats?.yesterday_avg_premium ?? 0.45;
+  const diffPremium = stats.weightedAvgPremium - yesterdayPremium;
+
   return (
-    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 w-full mb-2">
+    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4 w-full mb-2">
       {/* Sentiment Card */}
-      <div className="bg-slate-950/40 border border-slate-800/80 rounded-xl p-4 backdrop-blur-sm flex flex-col justify-between">
+      <div className="bg-slate-950/40 border border-slate-800/80 rounded-xl p-4 backdrop-blur-sm flex flex-col justify-between lg:col-span-1">
         <span className="text-[10px] uppercase font-bold tracking-wider text-slate-500">Market Sentiment</span>
         <div className="flex items-baseline gap-2 mt-2">
           <span className="text-2xl font-bold text-emerald-400">{stats.premiumCount}</span>
@@ -90,34 +94,54 @@ export default function StatsBanner({ data }: StatsBannerProps) {
       </div>
 
       {/* Average Premium Card */}
-      <div className="bg-slate-950/40 border border-slate-800/80 rounded-xl p-4 backdrop-blur-sm flex flex-col justify-between">
+      <div className="bg-slate-950/40 border border-slate-800/80 rounded-xl p-4 backdrop-blur-sm flex flex-col justify-between lg:col-span-1">
         <span className="text-[10px] uppercase font-bold tracking-wider text-slate-500">Avg Month Premium</span>
-        <div className="mt-2 flex items-baseline gap-1">
-          <span className={`text-2xl font-bold font-mono ${stats.avgPremium >= 0 ? 'text-emerald-400' : 'text-rose-400'}`}>
-            {stats.avgPremium >= 0 ? "+" : ""}{stats.avgPremium.toFixed(3)}%
+        <div className="mt-2 flex items-baseline gap-1 flex-wrap">
+          <span className={`text-2xl font-bold font-mono ${stats.weightedAvgPremium >= 0 ? 'text-emerald-400' : 'text-rose-400'}`}>
+            {stats.weightedAvgPremium >= 0 ? "+" : ""}{stats.weightedAvgPremium.toFixed(3)}%
+          </span>
+          <span className={`text-xs ml-2 font-semibold font-mono ${diffPremium >= 0 ? 'text-emerald-500' : 'text-rose-500'}`}>
+            ({diffPremium >= 0 ? "+" : ""}{diffPremium.toFixed(3)}%)
           </span>
         </div>
         <span className="text-[10px] text-slate-500 mt-2">Across {stats.total} tracked underlyings</span>
       </div>
 
-      {/* Top Premium Card */}
-      <div className="bg-slate-950/40 border border-slate-800/80 rounded-xl p-4 backdrop-blur-sm flex flex-col justify-between">
-        <span className="text-[10px] uppercase font-bold tracking-wider text-slate-500">Top Premium Stock</span>
-        <div className="flex justify-between items-baseline mt-2">
-          <span className="text-lg font-bold text-slate-200 font-mono truncate max-w-[120px]">{stats.topPremiumSymbol}</span>
-          <span className="text-xl font-bold text-emerald-400 font-mono">+{stats.topPremiumVal.toFixed(2)}%</span>
+      {/* India VIX Card */}
+      <div className="bg-slate-950/40 border border-slate-800/80 rounded-xl p-4 backdrop-blur-sm flex flex-col justify-between lg:col-span-1">
+        <span className="text-[10px] uppercase font-bold tracking-wider text-slate-500">India VIX</span>
+        <div className="mt-2 flex items-baseline gap-2">
+          <span className="text-2xl font-bold font-mono text-slate-200">
+            {currentVix > 0 ? currentVix.toFixed(2) : "—"}
+          </span>
+          {currentVix > 0 && (
+            <span className={`text-xs font-semibold font-mono ${vixPercentChange >= 0 ? 'text-rose-500' : 'text-emerald-500'}`}>
+              {vixPercentChange >= 0 ? "+" : ""}{vixPercentChange.toFixed(2)}%
+            </span>
+          )}
         </div>
-        <span className="text-[10px] text-slate-500 mt-2">Highest basis spread of current month</span>
+        <span className="text-[10px] text-slate-500 mt-2">Yesterday's Close: {yesterdayVix.toFixed(2)}</span>
       </div>
 
-      {/* Top Discount Card */}
-      <div className="bg-slate-950/40 border border-slate-800/80 rounded-xl p-4 backdrop-blur-sm flex flex-col justify-between">
-        <span className="text-[10px] uppercase font-bold tracking-wider text-slate-500">Top Discount Stock</span>
-        <div className="flex justify-between items-baseline mt-2">
-          <span className="text-lg font-bold text-slate-200 font-mono truncate max-w-[120px]">{stats.topDiscountSymbol}</span>
-          <span className="text-xl font-bold text-rose-400 font-mono">{stats.topDiscountVal.toFixed(2)}%</span>
+      {/* Top 5 Discounted Stocks Card (Double Width) */}
+      <div className="bg-slate-950/40 border border-slate-800/80 rounded-xl p-4 backdrop-blur-sm flex flex-col justify-between lg:col-span-2 sm:col-span-2">
+        <span className="text-[10px] uppercase font-bold tracking-wider text-slate-500 mb-2">Top 5 Discounted Stocks</span>
+        <div className="flex-1 flex flex-col justify-center">
+          {stats.topDiscounted.length === 0 ? (
+            <div className="text-xs text-slate-500 italic py-2 text-center">No discounted stocks currently</div>
+          ) : (
+            <div className="grid grid-cols-5 gap-y-1.5 gap-x-2 text-xs">
+              {stats.topDiscounted.map((item, idx) => (
+                <React.Fragment key={item.symbol}>
+                  <span className="text-slate-500 font-mono">{idx + 1}.</span>
+                  <span className="font-bold text-slate-300 font-mono col-span-2 truncate">{item.symbol}</span>
+                  <span className="text-slate-400 font-mono text-right">{item.cmp.toFixed(2)}</span>
+                  <span className="text-rose-400 font-bold font-mono text-right">{item.current_percent.toFixed(2)}%</span>
+                </React.Fragment>
+              ))}
+            </div>
+          )}
         </div>
-        <span className="text-[10px] text-slate-500 mt-2">Lowest basis spread of current month</span>
       </div>
     </div>
   );

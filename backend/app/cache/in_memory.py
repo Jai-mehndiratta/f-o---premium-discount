@@ -53,11 +53,16 @@ class InMemoryCache(BaseCache):
             item = self._cache[symbol]
             item["cmp"] = spot
             
-            # Formula: ((Future - Spot) / Spot) * 100
+            # Formula: ((Future - Spot) / Spot) * 100 (for non-index symbols)
             if spot > 0:
-                item["current_percent"] = round(((current_future - spot) / spot) * 100, 4)
-                item["next_percent"] = round(((next_future - spot) / spot) * 100, 4)
-                item["far_percent"] = round(((far_future - spot) / spot) * 100, 4)
+                if symbol == "INDIAVIX":
+                    item["current_percent"] = 0.0
+                    item["next_percent"] = 0.0
+                    item["far_percent"] = 0.0
+                else:
+                    item["current_percent"] = round(((current_future - spot) / spot) * 100, 4)
+                    item["next_percent"] = round(((next_future - spot) / spot) * 100, 4)
+                    item["far_percent"] = round(((far_future - spot) / spot) * 100, 4)
             else:
                 item["current_percent"] = 0.0
                 item["next_percent"] = 0.0

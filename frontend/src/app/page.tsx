@@ -13,6 +13,10 @@ export default function DashboardPage() {
   const [activeFilter, setActiveFilter] = useState<FilterType>("all");
   const [bootstrapData, setBootstrapData] = useState<Record<string, CompanyMarketData>>({});
   const [isBootstrapLoading, setIsBootstrapLoading] = useState(true);
+  const [historicalStats, setHistoricalStats] = useState<{
+    yesterday_avg_premium: number;
+    yesterday_vix: number;
+  } | null>(null);
   
   const WS_URL = process.env.NEXT_PUBLIC_WS_URL || "ws://localhost:8000/ws";
   const API_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
@@ -47,7 +51,21 @@ export default function DashboardPage() {
         setIsBootstrapLoading(false);
       }
     }
+    
+    async function fetchHistoricalStats() {
+      try {
+        const res = await fetch(`${API_URL}/api/historical-stats`);
+        if (res.ok) {
+          const stats = await res.json();
+          setHistoricalStats(stats);
+        }
+      } catch (err) {
+        console.error("Failed to load historical stats:", err);
+      }
+    }
+
     fetchBootstrap();
+    fetchHistoricalStats();
   }, []);
 
   // Merge static bootstrap metadata with active live prices from WebSocket
@@ -67,34 +85,30 @@ export default function DashboardPage() {
 
   // Calculate live count statistics for the filter badges
   const filterCounts = useMemo(() => {
-    const list = Object.values(mergedData);
+    const list = Object.values(mergedData).filter((item) => item.symbol !== "INDIAVIX");
     const counts = {
       all: list.length,
       premium: 0,
       discount: 0,
-      large_lots: 0,
     };
     list.forEach((item) => {
       if (item.cmp > 0) {
         if (item.current_percent > 0) counts.premium++;
         if (item.current_percent < 0) counts.discount++;
       }
-      if (item.lot_size >= 1000) counts.large_lots++;
     });
     return counts;
   }, [mergedData]);
 
   // Apply quick active filters
   const filteredData = useMemo(() => {
-    const list = Object.values(mergedData);
+    const list = Object.values(mergedData).filter((item) => item.symbol !== "INDIAVIX");
     let result = list;
 
     if (activeFilter === "premium") {
       result = list.filter((item) => item.cmp > 0 && item.current_percent > 0);
     } else if (activeFilter === "discount") {
       result = list.filter((item) => item.cmp > 0 && item.current_percent < 0);
-    } else if (activeFilter === "large_lots") {
-      result = list.filter((item) => item.lot_size >= 1000);
     }
 
     // Convert back to Record dictionary mapping for virtualized component
@@ -134,7 +148,7 @@ export default function DashboardPage() {
         ) : (
           /* Live virtualized stats & table */
           <>
-            <StatsBanner data={mergedData} />
+            <StatsBanner data={mergedData} historicalStats={historicalStats || undefined} />
             <div className="flex flex-col gap-2 flex-1">
               <FilterGroup 
                 activeFilter={activeFilter} 

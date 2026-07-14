@@ -11,8 +11,8 @@ type SortField = "symbol" | "name" | "cmp" | "lot_size" | "current_percent" | "n
 type SortOrder = "asc" | "desc";
 
 export default function FoTable({ data, searchQuery }: FoTableProps) {
-  const [sortField, setSortField] = useState<SortField>("symbol");
-  const [sortOrder, setSortOrder] = useState<SortOrder>("asc");
+  const [sortField, setSortField] = useState<SortField>("current_percent");
+  const [sortOrder, setSortOrder] = useState<SortOrder>("desc");
   const parentRef = useRef<HTMLDivElement>(null);
 
   // Convert dictionary data to array and apply search filter
@@ -101,9 +101,12 @@ export default function FoTable({ data, searchQuery }: FoTableProps) {
     <div className="w-full bg-slate-950/40 border border-slate-800/80 rounded-xl overflow-hidden shadow-2xl backdrop-blur-sm flex flex-col h-[calc(100vh-140px)]">
       {/* Header (Sticky Grid) */}
       <div className="grid grid-cols-12 bg-slate-900/90 border-b border-slate-800 text-xs font-semibold tracking-wider text-slate-400 uppercase select-none px-6 py-4">
+        <div className="col-span-1 text-left">
+          S.No
+        </div>
         <button
           onClick={() => handleSort("symbol")}
-          className="col-span-3 flex items-center text-left hover:text-slate-200 transition-colors focus:outline-none"
+          className="col-span-2 flex items-center text-left hover:text-slate-200 transition-colors focus:outline-none"
         >
           Company Name {renderSortIndicator("symbol")}
         </button>
@@ -115,7 +118,7 @@ export default function FoTable({ data, searchQuery }: FoTableProps) {
         </button>
         <button
           onClick={() => handleSort("lot_size")}
-          className="col-span-1.5 col-start-6 col-end-7 flex items-center justify-end hover:text-slate-200 transition-colors focus:outline-none"
+          className="col-span-1 flex items-center justify-end hover:text-slate-200 transition-colors focus:outline-none"
         >
           Lot Size {renderSortIndicator("lot_size")}
         </button>
@@ -169,8 +172,13 @@ export default function FoTable({ data, searchQuery }: FoTableProps) {
                     transform: `translateY(${virtualRow.start}px)`,
                   }}
                 >
+                  {/* S.No */}
+                  <div className="col-span-1 text-left font-mono text-slate-500">
+                    {virtualRow.index + 1}
+                  </div>
+
                   {/* Company Info */}
-                  <div className="col-span-3 flex flex-col justify-center min-w-0 pr-2">
+                  <div className="col-span-2 flex flex-col justify-center min-w-0 pr-2">
                     <span className="font-bold text-slate-200 tracking-wide font-mono truncate">
                       {item.symbol}
                     </span>
@@ -185,7 +193,7 @@ export default function FoTable({ data, searchQuery }: FoTableProps) {
                   </div>
 
                   {/* Lot Size */}
-                  <div className="col-span-1.5 col-start-6 col-end-7 text-right font-mono text-slate-400">
+                  <div className="col-span-1 text-right font-mono text-slate-400">
                     {item.lot_size.toLocaleString("en-IN")}
                   </div>
 

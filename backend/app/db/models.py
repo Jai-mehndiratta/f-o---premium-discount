@@ -1,4 +1,4 @@
-from sqlalchemy import Column, Integer, String, Boolean, DateTime, ForeignKey, Index
+from sqlalchemy import Column, Integer, String, Boolean, DateTime, ForeignKey, Index, Float
 from sqlalchemy.orm import relationship
 from sqlalchemy.sql import func
 from app.db.session import Base
@@ -29,6 +29,16 @@ class LotSize(Base):
     
     company = relationship("Company", back_populates="lot_sizes")
 
+class DailyPremium(Base):
+    __tablename__ = "daily_premiums"
+    
+    id = Column(Integer, primary_key=True, index=True)
+    date = Column(String(10), unique=True, nullable=False, index=True) # "YYYY-MM-DD"
+    premium_percent = Column(Float, nullable=False)
+    vix_value = Column(Float, nullable=True) # Yesterday's India VIX close
+    created_at = Column(DateTime(timezone=True), server_default=func.now())
+
 # Table-level performance indexes for symbols and expiry months
 Index("idx_lot_sizes_symbol", LotSize.symbol)
 Index("idx_lot_sizes_expiry", LotSize.expiry_month)
+

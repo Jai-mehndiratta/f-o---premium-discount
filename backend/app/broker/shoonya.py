@@ -210,7 +210,6 @@ class ShoonyaBrokerClient(BaseBrokerClient):
             except (websockets.exceptions.ConnectionClosed, Exception) as e:
                 logger.warning(f"Shoonya WS connection lost ({e}). Reconnecting in 5s...")
                 await asyncio.sleep(5.0)
-
     async def _handle_raw_tick(self, data: dict) -> None:
         """
         Incoming tick handler that aggregates Spot + 3 Futures price points
@@ -231,19 +230,34 @@ class ShoonyaBrokerClient(BaseBrokerClient):
             
         self._price_buffer[symbol][contract_type] = ltp
         
-        # Fire callback once all 4 prices have initialized
+        # Fire callback once all 4 prices have initialized, or immediately for INDIAVIX (spot only)
         prices = self._price_buffer[symbol]
-        if all(prices.values()) and self.tick_callback:
-            try:
-                await self.tick_callback(
-                    symbol,
-                    prices["spot"],
-                    prices["current"],
-                    prices["next"],
-                    prices["far"]
-                )
-            except Exception as e:
-                logger.error(f"Tick callback error for {symbol}: {e}")
+        is_vix = symbol == "INDIAVIX"
+        
+        if is_vix:
+            if prices["spot"] > 0.0 and self.tick_callback:
+                try:
+                    await self.tick_callback(
+                        symbol,
+                        prices["spot"],
+                        0.0,
+                        0.0,
+                        0.0
+                    )
+                except Exception as e:
+                    logger.error(f"Tick callback error for {symbol}: {e}")
+        else:
+            if all(prices.values()) and self.tick_callback:
+                try:
+                    await self.tick_callback(
+                        symbol,
+                        prices["spot"],
+                        prices["current"],
+                        prices["next"],
+                        prices["far"]
+                    )
+                except Exception as e:
+                    logger.error(f"Tick callback error for {symbol}: {e}")
 
     async def _resolve_shoonya_tokens(self, symbol: str) -> Dict[str, dict]:
         """
@@ -276,6 +290,8 @@ class ShoonyaBrokerClient(BaseBrokerClient):
                 types = ["current", "next", "far"]
                 for idx, fut in enumerate(futures[:3]):
                     if fut.token:
+                        if symbol == "INDIAVIX":
+                            continue
                         resolved[fut.token] = {
                             "symbol": symbol,
                             "type": types[idx],

@@ -44,10 +44,10 @@ class ShoonyaSyncService:
         
         logger.info(f"Downloaded {len(nfo_contracts)} derivative contracts and {len(nse_instruments)} cash instruments.")
 
-        # 1. Filter for stock futures (FUTSTK) and index futures (FUTIDX)
-        futures = [c for c in nfo_contracts if c.get("Instrument") in ("FUTSTK", "FUTIDX")]
+        # 1. Filter for stock futures (FUTSTK)
+        futures = [c for c in nfo_contracts if c.get("Instrument") == "FUTSTK"]
         if not futures:
-            logger.error("No active futures contracts found in NFO master file.")
+            logger.error("No active stock futures contracts found in NFO master file.")
             return 0, 0
 
         # Group futures contracts by Underlying Symbol (e.g. RELIANCE)
@@ -164,8 +164,34 @@ class ShoonyaSyncService:
                     db.add(lot_record)
                     lot_size_count += 1
 
+            # Ensure INDIAVIX exists as a Company and has a dummy LotSize
+            vix_company = db.query(Company).filter(Company.symbol == "INDIAVIX").first()
+            if not vix_company:
+                vix_company = Company(
+                    symbol="INDIAVIX",
+                    name="India Volatility Index",
+                    exchange="NSE",
+                    is_active=True,
+                    spot_token="26017"
+                )
+                db.add(vix_company)
+            else:
+                vix_company.is_active = True
+                vix_company.spot_token = "26017"
+            db.flush()
+
+            vix_lot = db.query(LotSize).filter(LotSize.symbol == "INDIAVIX").first()
+            if not vix_lot:
+                vix_lot = LotSize(
+                    symbol="INDIAVIX",
+                    lot_size=1,
+                    expiry_month="current",
+                    token="26017"
+                )
+                db.add(vix_lot)
+
             db.commit()
-            logger.info(f"Successfully synced: {company_count} Companies, {lot_size_count} Expiry Contracts.")
+            logger.info(f"Successfully synced: {company_count} Companies, {lot_size_count} Expiry Contracts (including INDIAVIX).")
             return company_count, lot_size_count
 
         except Exception as e:

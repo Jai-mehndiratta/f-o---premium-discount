@@ -9,16 +9,16 @@ interface DashboardHeaderProps {
   lastUpdated: number | null;
 }
 
-// Helper to calculate the next F&O Expiry Date (last Thursday of the month)
+// Helper to calculate the next F&O Expiry Date (last Tuesday of the month)
 function getNextExpiryDate(): Date {
   const now = new Date();
   let year = now.getFullYear();
   let month = now.getMonth(); // 0-11
 
-  const getLastThursday = (y: number, m: number): Date => {
+  const getLastTuesday = (y: number, m: number): Date => {
     // 0th day of next month is the last day of month m
     const date = new Date(y, m + 1, 0);
-    while (date.getDay() !== 4) { // 4 = Thursday
+    while (date.getDay() !== 2) { // 2 = Tuesday
       date.setDate(date.getDate() - 1);
     }
     // Set to NSE closing hours (3:30 PM IST)
@@ -26,14 +26,14 @@ function getNextExpiryDate(): Date {
     return date;
   };
 
-  let expiry = getLastThursday(year, month);
+  let expiry = getLastTuesday(year, month);
   if (now > expiry) {
     month += 1;
     if (month > 11) {
       month = 0;
       year += 1;
     }
-    expiry = getLastThursday(year, month);
+    expiry = getLastTuesday(year, month);
   }
   return expiry;
 }
