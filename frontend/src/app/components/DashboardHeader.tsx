@@ -94,7 +94,7 @@ export default function DashboardHeader({
   };
 
   return (
-    <header className="w-full bg-slate-950/70 backdrop-blur-md border-b border-slate-800/80 px-6 py-5 sticky top-0 z-50 flex flex-col md:flex-row md:items-center md:justify-between gap-4">
+    <header className="w-full bg-slate-950/70 backdrop-blur-md border-b border-slate-800/80 px-3 py-4 sticky top-0 z-50 flex flex-col md:flex-row md:items-center md:justify-between gap-3">
       {/* Title */}
       <div className="flex flex-col gap-1">
         <div className="flex items-center gap-3">

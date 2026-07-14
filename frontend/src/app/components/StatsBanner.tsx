@@ -14,7 +14,6 @@ export default function StatsBanner({ data, historicalStats }: StatsBannerProps)
   const daysToExpiry = getDaysToExpiry();
 
   const stats = useMemo(() => {
-    // Filter out INDIAVIX, symbols with no price, and non-traded futures
     const list = Object.values(data).filter(
       item => item.cmp > 0 && item.symbol !== "INDIAVIX" && item.current_percent !== 0
     );
@@ -25,32 +24,46 @@ export default function StatsBanner({ data, historicalStats }: StatsBannerProps)
         total: 0,
         premiumCount: 0,
         discountCount: 0,
-        weightedAvgPremium: 0,
-        topDiscounted: [],
+        weightedAvgCurrent: 0,
+        weightedAvgNext: 0,
+        weightedAvgFar: 0,
+        topPremium: [] as CompanyMarketData[],
+        topDiscounted: [] as CompanyMarketData[],
       };
     }
 
     let premiumCount = 0;
     let discountCount = 0;
-    let sumWeightedPercent = 0;
+    let sumWeightedCurrent = 0;
+    let sumWeightedNext = 0;
+    let sumWeightedFar = 0;
     let sumWeight = 0;
 
     list.forEach((item) => {
-      const cur = item.current_percent;
-      if (cur > 0) {
+      if (item.current_percent > 0) {
         premiumCount++;
-      } else if (cur < 0) {
+      } else if (item.current_percent < 0) {
         discountCount++;
       }
 
       const weight = item.cmp * item.lot_size;
-      sumWeightedPercent += cur * weight;
+      sumWeightedCurrent += item.current_percent * weight;
+      sumWeightedNext += item.next_percent * weight;
+      sumWeightedFar += item.far_percent * weight;
       sumWeight += weight;
     });
 
-    const weightedAvgPremium = sumWeight > 0 ? (sumWeightedPercent / sumWeight) : 0.0;
+    const weightedAvgCurrent = sumWeight > 0 ? (sumWeightedCurrent / sumWeight) : 0.0;
+    const weightedAvgNext = sumWeight > 0 ? (sumWeightedNext / sumWeight) : 0.0;
+    const weightedAvgFar = sumWeight > 0 ? (sumWeightedFar / sumWeight) : 0.0;
 
-    // Get top 5 discounted stocks (most negative current_percent first)
+    // Top 5 premium stocks (most positive current_percent first)
+    const topPremium = [...list]
+      .filter(item => item.current_percent > 0)
+      .sort((a, b) => b.current_percent - a.current_percent)
+      .slice(0, 5);
+
+    // Top 5 discounted stocks (most negative current_percent first)
     const topDiscounted = [...list]
       .filter(item => item.current_percent < 0)
       .sort((a, b) => a.current_percent - b.current_percent)
@@ -60,135 +73,168 @@ export default function StatsBanner({ data, historicalStats }: StatsBannerProps)
       total,
       premiumCount,
       discountCount,
-      weightedAvgPremium,
+      weightedAvgCurrent,
+      weightedAvgNext,
+      weightedAvgFar,
+      topPremium,
       topDiscounted,
     };
   }, [data]);
 
-  // Adjusted monthly premium: scale to 30 days
-  const adjustedMonthlyPremium = daysToExpiry > 0
-    ? (stats.weightedAvgPremium / daysToExpiry) * 30
-    : stats.weightedAvgPremium;
-
-  // Historical comparisons (only when real data exists)
+  // Historical comparisons
   const yesterdayPremium = historicalStats?.yesterday_avg_premium;
   const yesterdayVix = historicalStats?.yesterday_vix;
   const hasHistorical = yesterdayPremium != null;
   const hasHistoricalVix = yesterdayVix != null && yesterdayVix > 0;
 
-  // Day-over-day change in percentage points
-  const premiumChange = hasHistorical ? stats.weightedAvgPremium - yesterdayPremium! : null;
-  // For 30d adj: yesterday's premium scaled by yesterday's approximate days
-  const yesterdayAdjPremium = hasHistorical
-    ? (yesterdayPremium! / Math.max(daysToExpiry + 1, 1)) * 30
-    : null;
-  const adjPremiumChange = yesterdayAdjPremium != null
-    ? adjustedMonthlyPremium - yesterdayAdjPremium
-    : null;
+  const premiumChange = hasHistorical ? stats.weightedAvgCurrent - yesterdayPremium! : null;
 
   // Current VIX
   const currentVix = data["INDIAVIX"]?.cmp ?? 0.0;
-
-  // VIX: relative % change
   const vixPercentChange = hasHistoricalVix ? ((currentVix - yesterdayVix!) / yesterdayVix!) * 100 : null;
 
-  // Shared change badge
-  const ChangeBadge = ({ value, type }: { value: number | null; type: "pct" | "pts" }) => {
+  // Change badge for percentage points
+  const PtsBadge = ({ value }: { value: number | null }) => {
     if (value == null) return null;
     const isUp = value >= 0;
-    const prefix = isUp ? "+" : "";
-    const suffix = type === "pct" ? "%" : "pp";
-    const color = type === "pct"
-      ? (isUp ? 'text-rose-500' : 'text-emerald-500')
-      : (isUp ? 'text-emerald-500' : 'text-rose-500');
     return (
-      <span className={`text-[10px] font-semibold font-mono ${color}`}>
-        {prefix}{value.toFixed(type === "pct" ? 2 : 3)}{suffix}
+      <span className={`text-[10px] font-semibold font-mono ${isUp ? 'text-emerald-500' : 'text-rose-500'}`}>
+        {isUp ? "+" : ""}{value.toFixed(3)}pp
       </span>
     );
   };
 
+  // Format percentage display
+  const fmtPct = (val: number) => {
+    const prefix = val >= 0 ? "+" : "";
+    const color = val >= 0 ? 'text-emerald-400' : 'text-rose-400';
+    return { text: `${prefix}${val.toFixed(3)}%`, color };
+  };
+
+  const currentFmt = fmtPct(stats.weightedAvgCurrent);
+  const nextFmt = fmtPct(stats.weightedAvgNext);
+  const farFmt = fmtPct(stats.weightedAvgFar);
+
   return (
-    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4 w-full mb-2">
-      {/* Sentiment Card */}
-      <div className="bg-slate-950/40 border border-slate-800/80 rounded-xl p-4 backdrop-blur-sm flex flex-col justify-between lg:col-span-1">
-        <span className="text-[10px] uppercase font-bold tracking-wider text-slate-500">Market Sentiment</span>
-        <div className="flex items-baseline gap-2 mt-2">
-          <span className="text-2xl font-bold text-emerald-400">{stats.premiumCount}</span>
-          <span className="text-xs text-slate-400">Premium</span>
-          <span className="text-slate-600 text-xs">/</span>
-          <span className="text-2xl font-bold text-rose-400">{stats.discountCount}</span>
-          <span className="text-xs text-slate-400">Discount</span>
-        </div>
-        <div className="w-full bg-slate-900 rounded-full h-1.5 mt-3 overflow-hidden flex">
-          <div
-            className="bg-emerald-500 h-full transition-all duration-500"
-            style={{ width: `${stats.total > 0 ? (stats.premiumCount / stats.total) * 100 : 50}%` }}
-          />
-          <div
-            className="bg-rose-500 h-full transition-all duration-500"
-            style={{ width: `${stats.total > 0 ? (stats.discountCount / stats.total) * 100 : 50}%` }}
-          />
-        </div>
+    <div className="flex flex-col gap-3 w-full mb-1">
+      {/* Total Contracts Banner */}
+      <div className="bg-slate-950/40 border border-slate-800/80 rounded-xl px-4 py-2.5 backdrop-blur-sm flex items-center justify-between">
+        <span className="text-[10px] uppercase font-bold tracking-wider text-slate-500">All Contracts</span>
+        <span className="text-lg font-bold text-slate-200 font-mono">{stats.total}</span>
       </div>
 
-      {/* {N}d Premium Card */}
-      <div className="bg-slate-950/40 border border-slate-800/80 rounded-xl p-4 backdrop-blur-sm flex flex-col justify-between lg:col-span-1">
-        <span className="text-[10px] uppercase font-bold tracking-wider text-slate-500">{daysToExpiry}d Premium</span>
-        <div className="mt-2 flex items-baseline gap-2 flex-wrap">
-          <span className={`text-2xl font-bold font-mono ${stats.weightedAvgPremium >= 0 ? 'text-emerald-400' : 'text-rose-400'}`}>
-            {stats.weightedAvgPremium >= 0 ? "+" : ""}{stats.weightedAvgPremium.toFixed(3)}%
-          </span>
-          <ChangeBadge value={premiumChange} type="pts" />
+      {/* 5 Stat Cards Row */}
+      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3 w-full">
+        {/* Market Sentiment */}
+        <div className="bg-slate-950/40 border border-slate-800/80 rounded-xl p-3.5 backdrop-blur-sm flex flex-col justify-between">
+          <span className="text-[10px] uppercase font-bold tracking-wider text-slate-500">Sentiment</span>
+          <div className="flex items-baseline gap-1.5 mt-1.5">
+            <span className="text-xl font-bold text-emerald-400">{stats.premiumCount}</span>
+            <span className="text-[10px] text-slate-400">P</span>
+            <span className="text-slate-600 text-[10px]">/</span>
+            <span className="text-xl font-bold text-rose-400">{stats.discountCount}</span>
+            <span className="text-[10px] text-slate-400">D</span>
+          </div>
+          <div className="w-full bg-slate-900 rounded-full h-1.5 mt-2 overflow-hidden flex">
+            <div
+              className="bg-emerald-500 h-full transition-all duration-500"
+              style={{ width: `${stats.total > 0 ? (stats.premiumCount / stats.total) * 100 : 50}%` }}
+            />
+            <div
+              className="bg-rose-500 h-full transition-all duration-500"
+              style={{ width: `${stats.total > 0 ? (stats.discountCount / stats.total) * 100 : 50}%` }}
+            />
+          </div>
         </div>
-        <span className="text-[10px] text-slate-500 mt-2">
-          {stats.total} underlyings ·
-          {hasHistorical ? ` prev ${yesterdayPremium!.toFixed(3)}%` : " no prior data"}
-        </span>
-      </div>
 
-      {/* 30d Adj Premium Card */}
-      <div className="bg-slate-950/40 border border-slate-800/80 rounded-xl p-4 backdrop-blur-sm flex flex-col justify-between lg:col-span-1">
-        <span className="text-[10px] uppercase font-bold tracking-wider text-slate-500">30d Adj Premium</span>
-        <div className="mt-2 flex items-baseline gap-2 flex-wrap">
-          <span className={`text-2xl font-bold font-mono ${adjustedMonthlyPremium >= 0 ? 'text-emerald-400' : 'text-rose-400'}`}>
-            {adjustedMonthlyPremium >= 0 ? "+" : ""}{adjustedMonthlyPremium.toFixed(3)}%
-          </span>
-          <ChangeBadge value={adjPremiumChange} type="pts" />
-        </div>
-        <span className="text-[10px] text-slate-500 mt-2">Scaled × 30/{daysToExpiry} days</span>
-      </div>
-
-      {/* India VIX Card */}
-      <div className="bg-slate-950/40 border border-slate-800/80 rounded-xl p-4 backdrop-blur-sm flex flex-col justify-between lg:col-span-1">
-        <span className="text-[10px] uppercase font-bold tracking-wider text-slate-500">India VIX</span>
-        <div className="mt-2 flex items-baseline gap-2">
-          <span className="text-2xl font-bold font-mono text-slate-200">
-            {currentVix > 0 ? currentVix.toFixed(2) : "—"}
-          </span>
-          {currentVix > 0 && vixPercentChange != null && (
-            <span className={`text-xs font-semibold font-mono ${vixPercentChange >= 0 ? 'text-rose-500' : 'text-emerald-500'}`}>
-              {vixPercentChange >= 0 ? "+" : ""}{vixPercentChange.toFixed(2)}%
+        {/* Current Month Avg % */}
+        <div className="bg-slate-950/40 border border-slate-800/80 rounded-xl p-3.5 backdrop-blur-sm flex flex-col justify-between">
+          <span className="text-[10px] uppercase font-bold tracking-wider text-slate-500">Current Month</span>
+          <div className="mt-1.5 flex items-baseline gap-1.5 flex-wrap">
+            <span className={`text-xl font-bold font-mono ${currentFmt.color}`}>
+              {currentFmt.text}
             </span>
+            <PtsBadge value={premiumChange} />
+          </div>
+          <span className="text-[10px] text-slate-500 mt-1.5">
+            {daysToExpiry}d to expiry
+            {hasHistorical ? ` · prev ${yesterdayPremium!.toFixed(3)}%` : ""}
+          </span>
+        </div>
+
+        {/* Next Month Avg % */}
+        <div className="bg-slate-950/40 border border-slate-800/80 rounded-xl p-3.5 backdrop-blur-sm flex flex-col justify-between">
+          <span className="text-[10px] uppercase font-bold tracking-wider text-slate-500">Next Month</span>
+          <div className="mt-1.5 flex items-baseline gap-1.5">
+            <span className={`text-xl font-bold font-mono ${nextFmt.color}`}>
+              {nextFmt.text}
+            </span>
+          </div>
+          <span className="text-[10px] text-slate-500 mt-1.5">Weighted avg premium</span>
+        </div>
+
+        {/* Far Month Avg % */}
+        <div className="bg-slate-950/40 border border-slate-800/80 rounded-xl p-3.5 backdrop-blur-sm flex flex-col justify-between">
+          <span className="text-[10px] uppercase font-bold tracking-wider text-slate-500">Far Month</span>
+          <div className="mt-1.5 flex items-baseline gap-1.5">
+            <span className={`text-xl font-bold font-mono ${farFmt.color}`}>
+              {farFmt.text}
+            </span>
+          </div>
+          <span className="text-[10px] text-slate-500 mt-1.5">Weighted avg premium</span>
+        </div>
+
+        {/* India VIX */}
+        <div className="bg-slate-950/40 border border-slate-800/80 rounded-xl p-3.5 backdrop-blur-sm flex flex-col justify-between">
+          <span className="text-[10px] uppercase font-bold tracking-wider text-slate-500">India VIX</span>
+          <div className="mt-1.5 flex items-baseline gap-1.5">
+            <span className="text-xl font-bold font-mono text-slate-200">
+              {currentVix > 0 ? currentVix.toFixed(2) : "—"}
+            </span>
+            {currentVix > 0 && vixPercentChange != null && (
+              <span className={`text-xs font-semibold font-mono ${vixPercentChange >= 0 ? 'text-rose-500' : 'text-emerald-500'}`}>
+                {vixPercentChange >= 0 ? "+" : ""}{vixPercentChange.toFixed(2)}%
+              </span>
+            )}
+          </div>
+          <span className="text-[10px] text-slate-500 mt-1.5">
+            {hasHistoricalVix ? `Yesterday: ${yesterdayVix!.toFixed(2)}` : "No historical data"}
+          </span>
+        </div>
+      </div>
+
+      {/* Top 5 Premium + Top 5 Discounted Side by Side */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 w-full">
+        {/* Top 5 Premium */}
+        <div className="bg-slate-950/40 border border-slate-800/80 rounded-xl p-4 backdrop-blur-sm flex flex-col">
+          <span className="text-[10px] uppercase font-bold tracking-wider text-emerald-500 mb-2">Top 5 Premium</span>
+          {stats.topPremium.length === 0 ? (
+            <div className="text-xs text-slate-500 italic py-2 text-center">No premium stocks currently</div>
+          ) : (
+            <div className="grid grid-cols-[24px_1fr_1fr_1fr] gap-y-1 gap-x-2 text-xs items-center">
+              {stats.topPremium.map((item, idx) => (
+                <React.Fragment key={item.symbol}>
+                  <span className="text-slate-500 font-mono text-left">{idx + 1}.</span>
+                  <span className="font-bold text-slate-300 font-mono truncate">{item.symbol}</span>
+                  <span className="text-slate-400 font-mono text-right">{item.cmp.toFixed(2)}</span>
+                  <span className="text-emerald-400 font-bold font-mono text-right">+{item.current_percent.toFixed(2)}%</span>
+                </React.Fragment>
+              ))}
+            </div>
           )}
         </div>
-        <span className="text-[10px] text-slate-500 mt-2">
-          {hasHistoricalVix ? `Yesterday: ${yesterdayVix!.toFixed(2)}` : "No historical data yet"}
-        </span>
-      </div>
 
-      {/* Top 5 Discounted Stocks Card (Double Width) */}
-      <div className="bg-slate-950/40 border border-slate-800/80 rounded-xl p-4 backdrop-blur-sm flex flex-col justify-between lg:col-span-2 sm:col-span-2">
-        <span className="text-[10px] uppercase font-bold tracking-wider text-slate-500 mb-2">Top 5 Discounted Stocks</span>
-        <div className="flex-1 flex flex-col justify-center">
+        {/* Top 5 Discounted */}
+        <div className="bg-slate-950/40 border border-slate-800/80 rounded-xl p-4 backdrop-blur-sm flex flex-col">
+          <span className="text-[10px] uppercase font-bold tracking-wider text-rose-500 mb-2">Top 5 Discounted</span>
           {stats.topDiscounted.length === 0 ? (
             <div className="text-xs text-slate-500 italic py-2 text-center">No discounted stocks currently</div>
           ) : (
-            <div className="grid grid-cols-5 gap-y-1.5 gap-x-2 text-xs">
+            <div className="grid grid-cols-[24px_1fr_1fr_1fr] gap-y-1 gap-x-2 text-xs items-center">
               {stats.topDiscounted.map((item, idx) => (
                 <React.Fragment key={item.symbol}>
-                  <span className="text-slate-500 font-mono">{idx + 1}.</span>
-                  <span className="font-bold text-slate-300 font-mono col-span-2 truncate">{item.symbol}</span>
+                  <span className="text-slate-500 font-mono text-left">{idx + 1}.</span>
+                  <span className="font-bold text-slate-300 font-mono truncate">{item.symbol}</span>
                   <span className="text-slate-400 font-mono text-right">{item.cmp.toFixed(2)}</span>
                   <span className="text-rose-400 font-bold font-mono text-right">{item.current_percent.toFixed(2)}%</span>
                 </React.Fragment>

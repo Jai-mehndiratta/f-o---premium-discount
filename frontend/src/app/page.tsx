@@ -83,41 +83,21 @@ export default function DashboardPage() {
     return merged;
   }, [bootstrapData, wsData]);
 
-  // Calculate live count statistics for the filter badges
+  // Calculate live count for the filter badge
   const filterCounts = useMemo(() => {
     const list = Object.values(mergedData).filter((item) => item.symbol !== "INDIAVIX");
-    const counts = {
-      all: list.length,
-      premium: 0,
-      discount: 0,
-    };
-    list.forEach((item) => {
-      if (item.cmp > 0) {
-        if (item.current_percent > 0) counts.premium++;
-        if (item.current_percent < 0) counts.discount++;
-      }
-    });
-    return counts;
+    return { all: list.length };
   }, [mergedData]);
 
-  // Apply quick active filters
+  // Apply filters (all contracts only, excluding INDIAVIX)
   const filteredData = useMemo(() => {
     const list = Object.values(mergedData).filter((item) => item.symbol !== "INDIAVIX");
-    let result = list;
-
-    if (activeFilter === "premium") {
-      result = list.filter((item) => item.cmp > 0 && item.current_percent > 0);
-    } else if (activeFilter === "discount") {
-      result = list.filter((item) => item.cmp > 0 && item.current_percent < 0);
-    }
-
-    // Convert back to Record dictionary mapping for virtualized component
     const mapped: Record<string, CompanyMarketData> = {};
-    result.forEach((item) => {
+    list.forEach((item) => {
       mapped[item.symbol] = item;
     });
     return mapped;
-  }, [mergedData, activeFilter]);
+  }, [mergedData]);
 
   return (
     <div className="min-h-screen bg-[#07090e] text-slate-100 flex flex-col font-sans selection:bg-indigo-500/30">
@@ -134,7 +114,7 @@ export default function DashboardPage() {
       />
 
       {/* Main Content Area */}
-      <main className="flex-1 max-w-7xl w-full mx-auto px-4 md:px-6 py-6 flex flex-col gap-4">
+      <main className="flex-1 max-w-7xl w-full mx-auto px-2 md:px-3 py-4 flex flex-col gap-2">
         {isBootstrapLoading && Object.keys(mergedData).length === 0 ? (
           /* Initial full loading skeleton */
           <div className="flex-1 flex flex-col items-center justify-center min-h-[400px] bg-slate-950/40 border border-slate-900/80 rounded-xl">

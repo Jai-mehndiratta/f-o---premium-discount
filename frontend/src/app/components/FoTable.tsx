@@ -19,9 +19,9 @@ export default function FoTable({ data, searchQuery }: FoTableProps) {
   const filteredData = useMemo(() => {
     const list = Object.values(data);
     const query = searchQuery.trim().toLowerCase();
-    
+
     if (!query) return list;
-    
+
     return list.filter(
       (item) =>
         item.symbol.toLowerCase().includes(query) ||
@@ -32,22 +32,22 @@ export default function FoTable({ data, searchQuery }: FoTableProps) {
   // Apply sorting
   const sortedData = useMemo(() => {
     const sorted = [...filteredData];
-    
+
     sorted.sort((a, b) => {
       let aVal = a[sortField];
       let bVal = b[sortField];
-      
+
       // Handle string field fallback
       if (typeof aVal === "string") {
         aVal = aVal.toLowerCase();
         bVal = (bVal as string).toLowerCase();
       }
-      
+
       if (aVal < bVal) return sortOrder === "asc" ? -1 : 1;
       if (aVal > bVal) return sortOrder === "asc" ? 1 : -1;
       return 0;
     });
-    
+
     return sorted;
   }, [filteredData, sortField, sortOrder]);
 
@@ -64,7 +64,7 @@ export default function FoTable({ data, searchQuery }: FoTableProps) {
   const rowVirtualizer = useVirtualizer({
     count: sortedData.length,
     getScrollElement: () => parentRef.current,
-    estimateSize: () => 48, // 48px row height
+    estimateSize: () => 48,
     overscan: 10,
   });
 
@@ -99,50 +99,56 @@ export default function FoTable({ data, searchQuery }: FoTableProps) {
 
   return (
     <div className="w-full bg-slate-950/40 border border-slate-800/80 rounded-xl overflow-hidden shadow-2xl backdrop-blur-sm flex flex-col h-[calc(100vh-140px)]">
-      {/* Header (Sticky Grid) */}
-      <div className="grid grid-cols-12 bg-slate-900/90 border-b border-slate-800 text-xs font-semibold tracking-wider text-slate-400 uppercase select-none px-6 py-4">
+      {/* Header */}
+      <div className="grid grid-cols-12 bg-slate-900/90 border-b border-slate-800 text-xs font-semibold tracking-wider text-slate-400 uppercase select-none px-4 py-3.5">
         <div className="col-span-1 text-left">
-          S.No
+          #
         </div>
         <button
           onClick={() => handleSort("symbol")}
+          className="col-span-1 flex items-center text-left hover:text-slate-200 transition-colors focus:outline-none"
+        >
+          Symbol {renderSortIndicator("symbol")}
+        </button>
+        <button
+          onClick={() => handleSort("name")}
           className="col-span-2 flex items-center text-left hover:text-slate-200 transition-colors focus:outline-none"
         >
-          Company Name {renderSortIndicator("symbol")}
+          Company {renderSortIndicator("name")}
         </button>
         <button
           onClick={() => handleSort("cmp")}
-          className="col-span-2 flex items-center justify-end hover:text-slate-200 transition-colors focus:outline-none"
+          className="col-span-1 flex items-center justify-end hover:text-slate-200 transition-colors focus:outline-none"
         >
-          Spot Price (CMP) {renderSortIndicator("cmp")}
+          CMP {renderSortIndicator("cmp")}
         </button>
         <button
           onClick={() => handleSort("lot_size")}
           className="col-span-1 flex items-center justify-end hover:text-slate-200 transition-colors focus:outline-none"
         >
-          Lot Size {renderSortIndicator("lot_size")}
+          Lot {renderSortIndicator("lot_size")}
         </button>
         <button
           onClick={() => handleSort("current_percent")}
           className="col-span-2 flex items-center justify-end hover:text-slate-200 transition-colors focus:outline-none"
         >
-          Current Month % {renderSortIndicator("current_percent")}
+          Curr % {renderSortIndicator("current_percent")}
         </button>
         <button
           onClick={() => handleSort("next_percent")}
           className="col-span-2 flex items-center justify-end hover:text-slate-200 transition-colors focus:outline-none"
         >
-          Next Month % {renderSortIndicator("next_percent")}
+          Next % {renderSortIndicator("next_percent")}
         </button>
         <button
           onClick={() => handleSort("far_percent")}
           className="col-span-2 flex items-center justify-end hover:text-slate-200 transition-colors focus:outline-none"
         >
-          Far Month % {renderSortIndicator("far_percent")}
+          Far % {renderSortIndicator("far_percent")}
         </button>
       </div>
 
-      {/* Body container (Scrollable parent for virtualization) */}
+      {/* Body */}
       <div
         ref={parentRef}
         className="flex-1 overflow-auto bg-slate-950/20 divide-y divide-slate-800/30"
@@ -166,7 +172,7 @@ export default function FoTable({ data, searchQuery }: FoTableProps) {
               return (
                 <div
                   key={item.symbol}
-                  className="grid grid-cols-12 px-6 py-3 items-center border-b border-slate-900/80 hover:bg-slate-900/35 transition-colors absolute w-full left-0 top-0 text-sm"
+                  className="grid grid-cols-12 px-4 py-3 items-center border-b border-slate-900/80 hover:bg-slate-900/35 transition-colors absolute w-full left-0 top-0 text-sm"
                   style={{
                     height: `${virtualRow.size}px`,
                     transform: `translateY(${virtualRow.start}px)`,
@@ -177,18 +183,18 @@ export default function FoTable({ data, searchQuery }: FoTableProps) {
                     {virtualRow.index + 1}
                   </div>
 
-                  {/* Company Info */}
-                  <div className="col-span-2 flex flex-col justify-center min-w-0 pr-2">
-                    <span className="font-bold text-slate-200 tracking-wide font-mono truncate">
-                      {item.symbol}
-                    </span>
-                    <span className="text-[10px] text-slate-500 font-medium truncate">
-                      {item.name}
-                    </span>
+                  {/* Symbol */}
+                  <div className="col-span-1 text-left font-bold text-slate-200 font-mono truncate pr-1">
+                    {item.symbol}
                   </div>
 
-                  {/* Spot Price (CMP) */}
-                  <div className="col-span-2 text-right font-mono font-semibold text-slate-300">
+                  {/* Company Name */}
+                  <div className="col-span-2 text-left text-slate-400 text-xs truncate pr-2">
+                    {item.name}
+                  </div>
+
+                  {/* CMP */}
+                  <div className="col-span-1 text-right font-mono font-semibold text-slate-300">
                     {item.cmp > 0 ? item.cmp.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : "—"}
                   </div>
 
@@ -197,17 +203,17 @@ export default function FoTable({ data, searchQuery }: FoTableProps) {
                     {item.lot_size.toLocaleString("en-IN")}
                   </div>
 
-                  {/* Current Month Premium % */}
+                  {/* Current Month % */}
                   <div className={`col-span-2 text-right ${curPct.colorClass}`}>
                     {item.cmp > 0 ? curPct.text : "—"}
                   </div>
 
-                  {/* Next Month Premium % */}
+                  {/* Next Month % */}
                   <div className={`col-span-2 text-right ${nxtPct.colorClass}`}>
                     {item.cmp > 0 ? nxtPct.text : "—"}
                   </div>
 
-                  {/* Far Month Premium % */}
+                  {/* Far Month % */}
                   <div className={`col-span-2 text-right ${farPct.colorClass}`}>
                     {item.cmp > 0 ? farPct.text : "—"}
                   </div>
