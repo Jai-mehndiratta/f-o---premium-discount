@@ -81,28 +81,13 @@ export default function StatsBanner({ data, historicalStats }: StatsBannerProps)
     };
   }, [data]);
 
-  // Historical comparisons
-  const yesterdayPremium = historicalStats?.yesterday_avg_premium;
+  // Historical comparison — India VIX only
   const yesterdayVix = historicalStats?.yesterday_vix;
-  const hasHistorical = yesterdayPremium != null;
   const hasHistoricalVix = yesterdayVix != null && yesterdayVix > 0;
-
-  const premiumChange = hasHistorical ? stats.weightedAvgCurrent - yesterdayPremium! : null;
 
   // Current VIX
   const currentVix = data["INDIAVIX"]?.cmp ?? 0.0;
   const vixPercentChange = hasHistoricalVix ? ((currentVix - yesterdayVix!) / yesterdayVix!) * 100 : null;
-
-  // Change badge for percentage points
-  const PtsBadge = ({ value }: { value: number | null }) => {
-    if (value == null) return null;
-    const isUp = value >= 0;
-    return (
-      <span className={`text-[10px] font-semibold font-mono ${isUp ? 'text-emerald-500' : 'text-rose-500'}`}>
-        {isUp ? "+" : ""}{value.toFixed(3)}pp
-      </span>
-    );
-  };
 
   // Format percentage display
   const fmtPct = (val: number) => {
@@ -150,16 +135,12 @@ export default function StatsBanner({ data, historicalStats }: StatsBannerProps)
         {/* Current Month Avg % */}
         <div className="bg-slate-950/40 border border-slate-800/80 rounded-xl p-3.5 backdrop-blur-sm flex flex-col justify-between">
           <span className="text-[10px] uppercase font-bold tracking-wider text-slate-500">Current Month</span>
-          <div className="mt-1.5 flex items-baseline gap-1.5 flex-wrap">
+          <div className="mt-1.5 flex items-baseline gap-1.5">
             <span className={`text-xl font-bold font-mono ${currentFmt.color}`}>
               {currentFmt.text}
             </span>
-            <PtsBadge value={premiumChange} />
           </div>
-          <span className="text-[10px] text-slate-500 mt-1.5">
-            {daysToExpiry}d to expiry
-            {hasHistorical ? ` · prev ${yesterdayPremium!.toFixed(3)}%` : ""}
-          </span>
+          <span className="text-[10px] text-slate-500 mt-1.5">{daysToExpiry}d to expiry</span>
         </div>
 
         {/* Next Month Avg % */}
