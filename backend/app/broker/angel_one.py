@@ -67,6 +67,11 @@ class AngelOneBrokerClient(BaseBrokerClient):
         self._scrip_master: Optional[List[dict]] = None
         self.smart_connect: Optional[SmartConnect] = None
 
+        # Lock to prevent concurrent scrip master downloads
+        self._scrip_master_lock: Optional[asyncio.Lock] = None
+        # Flag: True while subscribe() is in-flight; on_open skips re-sub during this window
+        self._subscribe_in_progress: bool = False
+
     # ── BaseBrokerClient interface ──────────────────────────────────────
 
     def register_tick_callback(self, callback: TickCallback) -> None:
@@ -75,6 +80,8 @@ class AngelOneBrokerClient(BaseBrokerClient):
     async def connect(self) -> None:
         logger.info("Authenticating with Angel One SmartAPI...")
         self.loop = asyncio.get_running_loop()
+        # Initialize the scrip master lock bound to the running event loop
+        self._scrip_master_lock = asyncio.Lock()
         await self._authenticate()
         
         self.is_connected = True
@@ -145,38 +152,43 @@ class AngelOneBrokerClient(BaseBrokerClient):
         if not self.is_connected or not self._ws:
             return
 
-        tokens: List[dict] = []
-        symbols_to_sub = new_symbols if new_symbols else symbols
-        for symbol in symbols_to_sub:
-            resolved = await self._resolve_angel_tokens(symbol)
-            for token_str, meta in resolved.items():
-                self._token_map[token_str] = meta
-                tokens.append({
-                    "exchangeType": meta["exchange_type"],
-                    "token": token_str,
-                })
+        # Mark subscribe as in-progress so on_open won't fire a duplicate re-sub
+        self._subscribe_in_progress = True
+        try:
+            tokens: List[dict] = []
+            symbols_to_sub = new_symbols if new_symbols else symbols
+            for symbol in symbols_to_sub:
+                resolved = await self._resolve_angel_tokens(symbol)
+                for token_str, meta in resolved.items():
+                    self._token_map[token_str] = meta
+                    tokens.append({
+                        "exchangeType": meta["exchange_type"],
+                        "token": token_str,
+                    })
 
-        if tokens:
-            merged: Dict[int, List[str]] = {}
-            for t in tokens:
-                ex = t["exchangeType"]
-                merged.setdefault(ex, []).append(t["token"])
+            if tokens:
+                merged: Dict[int, List[str]] = {}
+                for t in tokens:
+                    ex = t["exchangeType"]
+                    merged.setdefault(ex, []).append(t["token"])
 
-            token_list = [
-                {"exchangeType": ex, "tokens": list(set(toks))}
-                for ex, toks in merged.items()
-            ]
+                token_list = [
+                    {"exchangeType": ex, "tokens": list(set(toks))}
+                    for ex, toks in merged.items()
+                ]
 
-            correlation_id = f"fo_dash_sub_{int(time.time())}"
-            try:
-                # Mode 1 is LTP (last traded price)
-                self._ws.subscribe(correlation_id=correlation_id, mode=1, token_list=token_list)
-                logger.info(
-                    f"Angel One subscribed to {sum(len(m['tokens']) for m in token_list)} "
-                    f"tokens across {len(token_list)} exchanges"
-                )
-            except Exception as e:
-                logger.error(f"Failed to subscribe on Angel One WS: {e}")
+                correlation_id = f"fo_dash_sub_{int(time.time())}"
+                try:
+                    # Mode 1 is LTP (last traded price)
+                    self._ws.subscribe(correlation_id=correlation_id, mode=1, token_list=token_list)
+                    logger.info(
+                        f"Angel One subscribed to {sum(len(m['tokens']) for m in token_list)} "
+                        f"tokens across {len(token_list)} exchanges"
+                    )
+                except Exception as e:
+                    logger.error(f"Failed to subscribe on Angel One WS: {e}")
+        finally:
+            self._subscribe_in_progress = False
 
     async def unsubscribe(self, symbols: List[str]) -> None:
         self.subscribed_symbols = [s for s in self.subscribed_symbols if s not in symbols]
@@ -266,7 +278,9 @@ class AngelOneBrokerClient(BaseBrokerClient):
 
     def _on_ws_open(self, wsapp):
         logger.info("Angel One WebSocket connection confirmed.")
-        if self.subscribed_symbols and self.loop:
+        # Only re-subscribe on reconnect; skip if subscribe() is already in-flight
+        # (avoids double-subscription race at initial startup)
+        if self.subscribed_symbols and self.loop and not self._subscribe_in_progress:
             asyncio.run_coroutine_threadsafe(
                 self._subscribe_all_current(),
                 self.loop
@@ -291,8 +305,16 @@ class AngelOneBrokerClient(BaseBrokerClient):
 
     async def _handle_raw_tick(self, data: dict) -> None:
         """
-        Parse Angel One tick and aggregate spot + 3 futures prices.
+        Parse Angel One tick and aggregate spot + futures prices.
         Angel One sends prices in paise; we convert to rupees.
+
+        Tick gate rule:
+          - INDIAVIX: fires as soon as spot > 0.
+          - All other symbols: fires as soon as BOTH spot > 0 AND current > 0.
+            next/far default to 0.0 if their contracts haven't ticked yet — the
+            frontend already renders '—' for 0.0 values, so this is safe and
+            prevents a stock from being permanently invisible due to an illiquid
+            far-month contract.
         """
         token = data.get("token")
         ltp_raw = data.get("last_traded_price")
@@ -311,6 +333,7 @@ class AngelOneBrokerClient(BaseBrokerClient):
                 "spot": 0.0, "current": 0.0, "next": 0.0, "far": 0.0,
             }
 
+        prev_was_zero = self._price_buffer[symbol][contract_type] == 0.0
         self._price_buffer[symbol][contract_type] = ltp
 
         prices = self._price_buffer[symbol]
@@ -319,17 +342,27 @@ class AngelOneBrokerClient(BaseBrokerClient):
         if is_vix:
             if prices["spot"] > 0.0 and self.tick_callback:
                 try:
-                    await self.tick_callback(
-                        symbol,
-                        prices["spot"],
-                        0.0,
-                        0.0,
-                        0.0
-                    )
+                    await self.tick_callback(symbol, prices["spot"], 0.0, 0.0, 0.0)
                 except Exception as e:
                     logger.error(f"Tick callback error for {symbol}: {e}")
         else:
-            if all(prices.values()) and self.tick_callback:
+            # STRICT GATE: spot AND current must both be non-zero.
+            # next/far are allowed to be 0.0 — they will display as '—' on the UI.
+            # This prevents an illiquid far-month contract from silently blocking
+            # the entire row from ever appearing.
+            spot_ok = prices["spot"] > 0.0
+            current_ok = prices["current"] > 0.0
+
+            if spot_ok and current_ok and self.tick_callback:
+                # Log the very first time a symbol fires (helps detect any stocks
+                # that never receive a spot or current tick in production logs).
+                if prev_was_zero and contract_type in ("spot", "current"):
+                    logger.info(
+                        f"[FIRST TICK] {symbol} | spot={prices['spot']:.2f} "
+                        f"cur={prices['current']:.2f} "
+                        f"nxt={prices['next']:.2f} "
+                        f"far={prices['far']:.2f}"
+                    )
                 try:
                     await self.tick_callback(
                         symbol,
@@ -347,20 +380,31 @@ class AngelOneBrokerClient(BaseBrokerClient):
         """
         Map a symbol to its Angel One NSE spot + NFO futures tokens using
         the public scrip master JSON.
+
+        Spot token lookup strategy (in order of priority):
+          1. Hardcoded index map (NIFTY, BANKNIFTY, FINNIFTY, INDIAVIX)
+          2. Exact match: `{symbol}-EQ` on NSE segment
+          3. Fallback: case-insensitive match on `{symbol}-EQ`
+          4. Fallback: match on `name` field == symbol on NSE EQ segment
+          If none match, a WARNING is logged so the issue is immediately visible.
+
+        Futures lookup: matches `name == symbol` on NFO FUTSTK/FUTIDX,
+        sorted chronologically, capped at 3 expiries.
+
         Returns:  {token_str: {symbol, type, exchange_type}}
         """
         if self._scrip_master is None:
             await self._load_scrip_master()
 
         resolved: Dict[str, dict] = {}
+        scrip = self._scrip_master or []
 
-        # 1. Resolve Spot Token
-        # Direct lookup for indices to prevent confusion
+        # ── 1. Spot Token ────────────────────────────────────────────────
         INDEX_SPOT_MAPPING = {
             "NIFTY": "26000",
             "BANKNIFTY": "26009",
             "FINNIFTY": "26037",
-            "INDIAVIX": "26017"
+            "INDIAVIX": "26017",
         }
 
         if symbol in INDEX_SPOT_MAPPING:
@@ -371,30 +415,79 @@ class AngelOneBrokerClient(BaseBrokerClient):
                 "exchange_type": self.EXCH_NSE,
             }
         else:
-            # Look up standard equity cash token in scrip master
-            for item in self._scrip_master or []:
+            spot_token = None
+            target_exact = f"{symbol}-EQ"
+            target_lower = target_exact.lower()
+
+            # Strategy 2: exact symbol match
+            for item in scrip:
                 if (
-                    item.get("symbol") == symbol
+                    item.get("symbol") == target_exact
                     and item.get("exch_seg") == "NSE"
                     and item.get("instrumenttype") == ""
                 ):
-                    resolved[item["token"]] = {
+                    spot_token = item["token"]
+                    resolved[spot_token] = {
                         "symbol": symbol,
                         "type": "spot",
                         "exchange_type": self.EXCH_NSE,
                     }
                     break
 
-        # INDIAVIX has no futures, so stop here
+            # Strategy 3: case-insensitive symbol match (handles encoding edge cases)
+            if not spot_token:
+                for item in scrip:
+                    if (
+                        item.get("symbol", "").lower() == target_lower
+                        and item.get("exch_seg") == "NSE"
+                        and item.get("instrumenttype") == ""
+                    ):
+                        spot_token = item["token"]
+                        resolved[spot_token] = {
+                            "symbol": symbol,
+                            "type": "spot",
+                            "exchange_type": self.EXCH_NSE,
+                        }
+                        logger.info(
+                            f"[TOKEN RESOLVE] {symbol}: found spot via case-insensitive match "
+                            f"(scrip symbol='{item.get('symbol')}')."
+                        )
+                        break
+
+            # Strategy 4: match on name field for equities with non-standard symbol suffixes
+            if not spot_token:
+                for item in scrip:
+                    if (
+                        item.get("name", "").upper() == symbol.upper()
+                        and item.get("exch_seg") == "NSE"
+                        and item.get("instrumenttype") == ""
+                    ):
+                        spot_token = item["token"]
+                        resolved[spot_token] = {
+                            "symbol": symbol,
+                            "type": "spot",
+                            "exchange_type": self.EXCH_NSE,
+                        }
+                        logger.info(
+                            f"[TOKEN RESOLVE] {symbol}: found spot via name-field fallback "
+                            f"(scrip symbol='{item.get('symbol')}', name='{item.get('name')}')."
+                        )
+                        break
+
+            if not spot_token:
+                logger.warning(
+                    f"[TOKEN RESOLVE] {symbol}: NO spot token found in Angel One scrip master. "
+                    f"This stock will show no data. Check if '{target_exact}' exists in the scrip master."
+                )
+
+        # INDIAVIX has no futures
         if symbol == "INDIAVIX":
             return resolved
 
-        # 2. Find NFO futures tokens (current, next, far month)
-        # Search for futures where 'name' matches the symbol (e.g. NIFTY, RELIANCE)
-        # and segment is NFO, instrumenttype is FUTSTK or FUTIDX
+        # ── 2. Futures Tokens (current / next / far) ─────────────────────
         futures = [
             item
-            for item in (self._scrip_master or [])
+            for item in scrip
             if (
                 item.get("name") == symbol
                 and item.get("exch_seg") == "NFO"
@@ -402,7 +495,28 @@ class AngelOneBrokerClient(BaseBrokerClient):
             )
         ]
 
-        # Parse and sort expiries chronologically
+        # Fallback: case-insensitive name match for futures
+        if not futures:
+            futures = [
+                item
+                for item in scrip
+                if (
+                    item.get("name", "").upper() == symbol.upper()
+                    and item.get("exch_seg") == "NFO"
+                    and item.get("instrumenttype") in ("FUTSTK", "FUTIDX")
+                )
+            ]
+            if futures:
+                logger.info(
+                    f"[TOKEN RESOLVE] {symbol}: futures found via case-insensitive name match."
+                )
+
+        if not futures:
+            logger.warning(
+                f"[TOKEN RESOLVE] {symbol}: NO futures contracts found in Angel One scrip master. "
+                f"Current-month premium will be 0."
+            )
+
         def parse_expiry(exp_str: str) -> datetime:
             if not exp_str:
                 return datetime.max
@@ -413,9 +527,8 @@ class AngelOneBrokerClient(BaseBrokerClient):
                     continue
             return datetime.max
 
-        # Sort contracts by expiry date
         futures.sort(key=lambda x: parse_expiry(x.get("expiry", "")))
-        
+
         type_labels = ["current", "next", "far"]
         for i, fut in enumerate(futures[:3]):
             resolved[fut["token"]] = {
@@ -424,30 +537,51 @@ class AngelOneBrokerClient(BaseBrokerClient):
                 "exchange_type": self.EXCH_NFO,
             }
 
+        logger.debug(
+            f"[TOKEN RESOLVE] {symbol}: resolved {len(resolved)} tokens "
+            f"(spot={'yes' if any(v['type']=='spot' for v in resolved.values()) else 'MISSING'}, "
+            f"futures={sum(1 for v in resolved.values() if v['type'] != 'spot')})"
+        )
         return resolved
 
     async def _load_scrip_master(self) -> None:
-        """Download Angel One's public scrip master JSON (cached in memory)."""
-        loop = asyncio.get_running_loop()
-        logger.info("Downloading Angel One scrip master...")
+        """Download Angel One's public scrip master JSON (cached in memory).
+        Uses a lock to prevent concurrent downloads when on_open and subscribe()
+        both trigger _resolve_angel_tokens at the same time.
+        """
+        # If already loaded, return immediately
+        if self._scrip_master is not None:
+            return
 
-        def _download():
-            import urllib.request
-            req = urllib.request.Request(
-                self.SCRIP_MASTER_URL,
-                headers={"User-Agent": "Mozilla/5.0"},
-            )
-            with urllib.request.urlopen(req, timeout=30) as resp:
-                return json.loads(resp.read().decode())
+        # If lock not yet initialised (shouldn't happen), just download without locking
+        if self._scrip_master_lock is None:
+            self._scrip_master_lock = asyncio.Lock()
 
-        try:
-            self._scrip_master = await loop.run_in_executor(None, _download)
-            logger.info(
-                f"Angel One scrip master loaded: {len(self._scrip_master)} instruments."
-            )
-        except Exception as e:
-            logger.error(f"Failed to download Angel One scrip master: {e}")
-            self._scrip_master = []
+        async with self._scrip_master_lock:
+            # Double-check after acquiring the lock (another coroutine may have loaded it)
+            if self._scrip_master is not None:
+                return
+
+            loop = asyncio.get_running_loop()
+            logger.info("Downloading Angel One scrip master...")
+
+            def _download():
+                import urllib.request
+                req = urllib.request.Request(
+                    self.SCRIP_MASTER_URL,
+                    headers={"User-Agent": "Mozilla/5.0"},
+                )
+                with urllib.request.urlopen(req, timeout=30) as resp:
+                    return json.loads(resp.read().decode())
+
+            try:
+                self._scrip_master = await loop.run_in_executor(None, _download)
+                logger.info(
+                    f"Angel One scrip master loaded: {len(self._scrip_master)} instruments."
+                )
+            except Exception as e:
+                logger.error(f"Failed to download Angel One scrip master: {e}")
+                self._scrip_master = []
 
 
 # ── Daily re-auth scheduler (module-level) ──────────────────────────

@@ -45,3 +45,12 @@ class BaseCache(ABC):
         Retrieve cached data for a single symbol.
         """
         pass
+
+    @abstractmethod
+    async def get_stale_symbols(self, threshold_seconds: float = 60.0) -> List[str]:
+        """
+        Return a list of symbols whose data has not been updated within
+        threshold_seconds, or that still have cmp == 0 (never ticked).
+        Used for monitoring and the /api/stale-symbols health endpoint.
+        """
+        pass

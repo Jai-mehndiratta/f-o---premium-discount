@@ -29,7 +29,7 @@ class Settings(BaseSettings):
     # Broker settings
     BROKER_CLIENT_TYPE: str = Field(
         default="simulated",
-        description="Type of broker client: 'simulated', 'fyers', 'kite', 'angel_one', 'shoonya'"
+        description="Type of broker client: 'simulated', 'angel_one'. (Shoonya/Fyers/Kite reserved for future use)"
     )
 
     # Market Data
@@ -60,11 +60,15 @@ class Settings(BaseSettings):
     BROKER_API_SECRET: str = ""
     BROKER_ACCESS_TOKEN: str = ""
 
-    # Shoonya Credentials
-    SHOONYA_USER_ID: str = ""
-    SHOONYA_PASSWORD: str = ""
-    SHOONYA_API_KEY: str = ""
-    SHOONYA_TOTP_SECRET: str = ""
+    # -----------------------------------------------------------------
+    # Shoonya Credentials — DISABLED (future use only)
+    # Not in use. Angel One is the active broker.
+    # Uncomment when Shoonya API access is provisioned.
+    # -----------------------------------------------------------------
+    # SHOONYA_USER_ID: str = ""
+    # SHOONYA_PASSWORD: str = ""
+    # SHOONYA_API_KEY: str = ""
+    # SHOONYA_TOTP_SECRET: str = ""
 
     # Angel One Credentials
     ANGEL_API_KEY: str = ""
