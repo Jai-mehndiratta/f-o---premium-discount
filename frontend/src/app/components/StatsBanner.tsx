@@ -70,16 +70,43 @@ export default function StatsBanner({ data, historicalStats }: StatsBannerProps)
     ? (stats.weightedAvgPremium / daysToExpiry) * 30
     : stats.weightedAvgPremium;
 
-  // Current VIX details
-  const currentVix = data["INDIAVIX"]?.cmp ?? 0.0;
-  const yesterdayVix = historicalStats?.yesterday_vix;
-  const hasHistoricalVix = yesterdayVix != null && yesterdayVix > 0;
-  const vixPercentChange = hasHistoricalVix ? ((currentVix - yesterdayVix) / yesterdayVix) * 100 : null;
-
-  // Yesterday comparison for average premium (only when real data exists)
+  // Historical comparisons (only when real data exists)
   const yesterdayPremium = historicalStats?.yesterday_avg_premium;
+  const yesterdayVix = historicalStats?.yesterday_vix;
   const hasHistorical = yesterdayPremium != null;
-  const diffPremium = hasHistorical ? stats.weightedAvgPremium - yesterdayPremium : null;
+  const hasHistoricalVix = yesterdayVix != null && yesterdayVix > 0;
+
+  // Day-over-day change in percentage points
+  const premiumChange = hasHistorical ? stats.weightedAvgPremium - yesterdayPremium! : null;
+  // For 30d adj: yesterday's premium scaled by yesterday's approximate days
+  const yesterdayAdjPremium = hasHistorical
+    ? (yesterdayPremium! / Math.max(daysToExpiry + 1, 1)) * 30
+    : null;
+  const adjPremiumChange = yesterdayAdjPremium != null
+    ? adjustedMonthlyPremium - yesterdayAdjPremium
+    : null;
+
+  // Current VIX
+  const currentVix = data["INDIAVIX"]?.cmp ?? 0.0;
+
+  // VIX: relative % change
+  const vixPercentChange = hasHistoricalVix ? ((currentVix - yesterdayVix!) / yesterdayVix!) * 100 : null;
+
+  // Shared change badge
+  const ChangeBadge = ({ value, type }: { value: number | null; type: "pct" | "pts" }) => {
+    if (value == null) return null;
+    const isUp = value >= 0;
+    const prefix = isUp ? "+" : "";
+    const suffix = type === "pct" ? "%" : "pp";
+    const color = type === "pct"
+      ? (isUp ? 'text-rose-500' : 'text-emerald-500')
+      : (isUp ? 'text-emerald-500' : 'text-rose-500');
+    return (
+      <span className={`text-[10px] font-semibold font-mono ${color}`}>
+        {prefix}{value.toFixed(type === "pct" ? 2 : 3)}{suffix}
+      </span>
+    );
+  };
 
   return (
     <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4 w-full mb-2">
@@ -105,31 +132,31 @@ export default function StatsBanner({ data, historicalStats }: StatsBannerProps)
         </div>
       </div>
 
-      {/* Premium Card (combined: {N}d + 30d adj) */}
+      {/* {N}d Premium Card */}
       <div className="bg-slate-950/40 border border-slate-800/80 rounded-xl p-4 backdrop-blur-sm flex flex-col justify-between lg:col-span-1">
-        <span className="text-[10px] uppercase font-bold tracking-wider text-slate-500">
-          {daysToExpiry}d Premium · 30d Adj
-        </span>
-        <div className="mt-2 flex flex-col gap-0.5">
-          <div className="flex items-baseline gap-1">
-            <span className="text-[10px] text-slate-500 w-8">{daysToExpiry}d</span>
-            <span className={`text-lg font-bold font-mono ${stats.weightedAvgPremium >= 0 ? 'text-emerald-400' : 'text-rose-400'}`}>
-              {stats.weightedAvgPremium >= 0 ? "+" : ""}{stats.weightedAvgPremium.toFixed(3)}%
-            </span>
-          </div>
-          <div className="flex items-baseline gap-1">
-            <span className="text-[10px] text-slate-500 w-8">30d</span>
-            <span className={`text-lg font-bold font-mono ${adjustedMonthlyPremium >= 0 ? 'text-emerald-400' : 'text-rose-400'}`}>
-              {adjustedMonthlyPremium >= 0 ? "+" : ""}{adjustedMonthlyPremium.toFixed(3)}%
-            </span>
-            {hasHistorical && (
-              <span className={`text-[10px] font-mono ${diffPremium! >= 0 ? 'text-emerald-500' : 'text-rose-500'}`}>
-                vs prev ({diffPremium! >= 0 ? "+" : ""}{diffPremium!.toFixed(3)}%)
-              </span>
-            )}
-          </div>
+        <span className="text-[10px] uppercase font-bold tracking-wider text-slate-500">{daysToExpiry}d Premium</span>
+        <div className="mt-2 flex items-baseline gap-2 flex-wrap">
+          <span className={`text-2xl font-bold font-mono ${stats.weightedAvgPremium >= 0 ? 'text-emerald-400' : 'text-rose-400'}`}>
+            {stats.weightedAvgPremium >= 0 ? "+" : ""}{stats.weightedAvgPremium.toFixed(3)}%
+          </span>
+          <ChangeBadge value={premiumChange} type="pts" />
         </div>
-        <span className="text-[10px] text-slate-500 mt-2">{stats.total} underlyings</span>
+        <span className="text-[10px] text-slate-500 mt-2">
+          {stats.total} underlyings ·
+          {hasHistorical ? ` prev ${yesterdayPremium!.toFixed(3)}%` : " no prior data"}
+        </span>
+      </div>
+
+      {/* 30d Adj Premium Card */}
+      <div className="bg-slate-950/40 border border-slate-800/80 rounded-xl p-4 backdrop-blur-sm flex flex-col justify-between lg:col-span-1">
+        <span className="text-[10px] uppercase font-bold tracking-wider text-slate-500">30d Adj Premium</span>
+        <div className="mt-2 flex items-baseline gap-2 flex-wrap">
+          <span className={`text-2xl font-bold font-mono ${adjustedMonthlyPremium >= 0 ? 'text-emerald-400' : 'text-rose-400'}`}>
+            {adjustedMonthlyPremium >= 0 ? "+" : ""}{adjustedMonthlyPremium.toFixed(3)}%
+          </span>
+          <ChangeBadge value={adjPremiumChange} type="pts" />
+        </div>
+        <span className="text-[10px] text-slate-500 mt-2">Scaled × 30/{daysToExpiry} days</span>
       </div>
 
       {/* India VIX Card */}
@@ -146,7 +173,7 @@ export default function StatsBanner({ data, historicalStats }: StatsBannerProps)
           )}
         </div>
         <span className="text-[10px] text-slate-500 mt-2">
-          {hasHistoricalVix ? `Yesterday's Close: ${yesterdayVix!.toFixed(2)}` : "No historical data yet"}
+          {hasHistoricalVix ? `Yesterday: ${yesterdayVix!.toFixed(2)}` : "No historical data yet"}
         </span>
       </div>
 
