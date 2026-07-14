@@ -10,7 +10,7 @@ interface DashboardHeaderProps {
 }
 
 // Helper to calculate the next F&O Expiry Date (last Tuesday of the month)
-function getNextExpiryDate(): Date {
+export function getNextExpiryDate(): Date {
   const now = new Date();
   let year = now.getFullYear();
   let month = now.getMonth(); // 0-11
@@ -36,6 +36,14 @@ function getNextExpiryDate(): Date {
     expiry = getLastTuesday(year, month);
   }
   return expiry;
+}
+
+// Calculate calendar days remaining until expiry
+export function getDaysToExpiry(): number {
+  const now = new Date();
+  const expiry = getNextExpiryDate();
+  const diffMs = expiry.getTime() - now.getTime();
+  return Math.ceil(diffMs / (1000 * 60 * 60 * 24));
 }
 
 export default function DashboardHeader({

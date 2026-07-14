@@ -1,5 +1,6 @@
 import React, { useMemo } from "react";
 import { CompanyMarketData } from "../hooks/useWebSocket";
+import { getDaysToExpiry } from "./DashboardHeader";
 
 interface StatsBannerProps {
   data: Record<string, CompanyMarketData>;
@@ -10,11 +11,15 @@ interface StatsBannerProps {
 }
 
 export default function StatsBanner({ data, historicalStats }: StatsBannerProps) {
+  const daysToExpiry = getDaysToExpiry();
+
   const stats = useMemo(() => {
-    // Filter out INDIAVIX and symbols with no price
-    const list = Object.values(data).filter(item => item.cmp > 0 && item.symbol !== "INDIAVIX");
+    // Filter out INDIAVIX, symbols with no price, and non-traded futures
+    const list = Object.values(data).filter(
+      item => item.cmp > 0 && item.symbol !== "INDIAVIX" && item.current_percent !== 0
+    );
     const total = list.length;
-    
+
     if (total === 0) {
       return {
         total: 0,
@@ -60,14 +65,21 @@ export default function StatsBanner({ data, historicalStats }: StatsBannerProps)
     };
   }, [data]);
 
+  // Adjusted monthly premium: scale to 30 days
+  const adjustedMonthlyPremium = daysToExpiry > 0
+    ? (stats.weightedAvgPremium / daysToExpiry) * 30
+    : stats.weightedAvgPremium;
+
   // Current VIX details
   const currentVix = data["INDIAVIX"]?.cmp ?? 0.0;
-  const yesterdayVix = historicalStats?.yesterday_vix ?? 14.5;
-  const vixPercentChange = yesterdayVix > 0 ? ((currentVix - yesterdayVix) / yesterdayVix) * 100 : 0.0;
+  const yesterdayVix = historicalStats?.yesterday_vix;
+  const hasHistoricalVix = yesterdayVix != null && yesterdayVix > 0;
+  const vixPercentChange = hasHistoricalVix ? ((currentVix - yesterdayVix) / yesterdayVix) * 100 : null;
 
-  // Yesterday comparison for average premium
-  const yesterdayPremium = historicalStats?.yesterday_avg_premium ?? 0.45;
-  const diffPremium = stats.weightedAvgPremium - yesterdayPremium;
+  // Yesterday comparison for average premium (only when real data exists)
+  const yesterdayPremium = historicalStats?.yesterday_avg_premium;
+  const hasHistorical = yesterdayPremium != null;
+  const diffPremium = hasHistorical ? stats.weightedAvgPremium - yesterdayPremium : null;
 
   return (
     <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4 w-full mb-2">
@@ -82,29 +94,42 @@ export default function StatsBanner({ data, historicalStats }: StatsBannerProps)
           <span className="text-xs text-slate-400">Discount</span>
         </div>
         <div className="w-full bg-slate-900 rounded-full h-1.5 mt-3 overflow-hidden flex">
-          <div 
-            className="bg-emerald-500 h-full transition-all duration-500" 
+          <div
+            className="bg-emerald-500 h-full transition-all duration-500"
             style={{ width: `${stats.total > 0 ? (stats.premiumCount / stats.total) * 100 : 50}%` }}
           />
-          <div 
-            className="bg-rose-500 h-full transition-all duration-500" 
+          <div
+            className="bg-rose-500 h-full transition-all duration-500"
             style={{ width: `${stats.total > 0 ? (stats.discountCount / stats.total) * 100 : 50}%` }}
           />
         </div>
       </div>
 
-      {/* Average Premium Card */}
+      {/* Premium Card (combined: {N}d + 30d adj) */}
       <div className="bg-slate-950/40 border border-slate-800/80 rounded-xl p-4 backdrop-blur-sm flex flex-col justify-between lg:col-span-1">
-        <span className="text-[10px] uppercase font-bold tracking-wider text-slate-500">Avg Month Premium</span>
-        <div className="mt-2 flex items-baseline gap-1 flex-wrap">
-          <span className={`text-2xl font-bold font-mono ${stats.weightedAvgPremium >= 0 ? 'text-emerald-400' : 'text-rose-400'}`}>
-            {stats.weightedAvgPremium >= 0 ? "+" : ""}{stats.weightedAvgPremium.toFixed(3)}%
-          </span>
-          <span className={`text-xs ml-2 font-semibold font-mono ${diffPremium >= 0 ? 'text-emerald-500' : 'text-rose-500'}`}>
-            ({diffPremium >= 0 ? "+" : ""}{diffPremium.toFixed(3)}%)
-          </span>
+        <span className="text-[10px] uppercase font-bold tracking-wider text-slate-500">
+          {daysToExpiry}d Premium · 30d Adj
+        </span>
+        <div className="mt-2 flex flex-col gap-0.5">
+          <div className="flex items-baseline gap-1">
+            <span className="text-[10px] text-slate-500 w-8">{daysToExpiry}d</span>
+            <span className={`text-lg font-bold font-mono ${stats.weightedAvgPremium >= 0 ? 'text-emerald-400' : 'text-rose-400'}`}>
+              {stats.weightedAvgPremium >= 0 ? "+" : ""}{stats.weightedAvgPremium.toFixed(3)}%
+            </span>
+          </div>
+          <div className="flex items-baseline gap-1">
+            <span className="text-[10px] text-slate-500 w-8">30d</span>
+            <span className={`text-lg font-bold font-mono ${adjustedMonthlyPremium >= 0 ? 'text-emerald-400' : 'text-rose-400'}`}>
+              {adjustedMonthlyPremium >= 0 ? "+" : ""}{adjustedMonthlyPremium.toFixed(3)}%
+            </span>
+            {hasHistorical && (
+              <span className={`text-[10px] font-mono ${diffPremium! >= 0 ? 'text-emerald-500' : 'text-rose-500'}`}>
+                vs prev ({diffPremium! >= 0 ? "+" : ""}{diffPremium!.toFixed(3)}%)
+              </span>
+            )}
+          </div>
         </div>
-        <span className="text-[10px] text-slate-500 mt-2">Across {stats.total} tracked underlyings</span>
+        <span className="text-[10px] text-slate-500 mt-2">{stats.total} underlyings</span>
       </div>
 
       {/* India VIX Card */}
@@ -114,13 +139,15 @@ export default function StatsBanner({ data, historicalStats }: StatsBannerProps)
           <span className="text-2xl font-bold font-mono text-slate-200">
             {currentVix > 0 ? currentVix.toFixed(2) : "—"}
           </span>
-          {currentVix > 0 && (
+          {currentVix > 0 && vixPercentChange != null && (
             <span className={`text-xs font-semibold font-mono ${vixPercentChange >= 0 ? 'text-rose-500' : 'text-emerald-500'}`}>
               {vixPercentChange >= 0 ? "+" : ""}{vixPercentChange.toFixed(2)}%
             </span>
           )}
         </div>
-        <span className="text-[10px] text-slate-500 mt-2">Yesterday's Close: {yesterdayVix.toFixed(2)}</span>
+        <span className="text-[10px] text-slate-500 mt-2">
+          {hasHistoricalVix ? `Yesterday's Close: ${yesterdayVix!.toFixed(2)}` : "No historical data yet"}
+        </span>
       </div>
 
       {/* Top 5 Discounted Stocks Card (Double Width) */}

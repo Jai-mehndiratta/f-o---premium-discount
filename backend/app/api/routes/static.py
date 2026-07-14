@@ -83,17 +83,17 @@ async def get_historical_stats(db: AsyncSession = Depends(get_db_session)):
         if record:
             return {
                 "yesterday_avg_premium": record.premium_percent,
-                "yesterday_vix": record.vix_value or 14.5
+                "yesterday_vix": record.vix_value
             }
         else:
             return {
-                "yesterday_avg_premium": 0.45,
-                "yesterday_vix": 14.5
+                "yesterday_avg_premium": None,
+                "yesterday_vix": None
             }
     except Exception as e:
         logger.error(f"Failed to fetch historical stats: {e}", exc_info=True)
         return {
-            "yesterday_avg_premium": 0.45,
-            "yesterday_vix": 14.5
+            "yesterday_avg_premium": None,
+            "yesterday_vix": None
         }
 
