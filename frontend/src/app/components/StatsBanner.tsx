@@ -205,14 +205,14 @@ export default function StatsBanner({ data, historicalStats }: StatsBannerProps)
             <div className="grid grid-cols-[24px_1fr_1fr_1fr] gap-y-1.5 gap-x-2 text-xs items-center">
               <span></span>
               <span className="text-[10px] uppercase font-bold text-slate-500">Symbol</span>
-              <span className="text-[10px] uppercase font-bold text-slate-500 text-right">current ltp</span>
-              <span className="text-[10px] uppercase font-bold text-slate-500 text-right">lot</span>
+              <span className="text-[10px] uppercase font-bold text-slate-500 text-right">current future bid price</span>
+              <span></span>
               
               {stats.topPremium.map((item, idx) => (
                 <React.Fragment key={item.symbol}>
                   <span className="text-slate-500 font-mono text-left">{idx + 1}.</span>
                   <span className="font-bold text-slate-300 font-mono truncate">{item.symbol}</span>
-                  <span className="text-slate-400 font-mono text-right">{item.cmp.toFixed(2)}</span>
+                  <span className="text-slate-400 font-mono text-right">{(item.current_future_bid ?? 0).toFixed(2)}</span>
                   <span className="text-emerald-400 font-bold font-mono text-right">+{(item.current_percent ?? 0).toFixed(2)}%</span>
                 </React.Fragment>
               ))}
@@ -229,14 +229,14 @@ export default function StatsBanner({ data, historicalStats }: StatsBannerProps)
             <div className="grid grid-cols-[24px_1fr_1fr_1fr] gap-y-1.5 gap-x-2 text-xs items-center">
               <span></span>
               <span className="text-[10px] uppercase font-bold text-slate-500">Symbol</span>
-              <span className="text-[10px] uppercase font-bold text-slate-500 text-right">current ltp</span>
-              <span className="text-[10px] uppercase font-bold text-slate-500 text-right">lot</span>
+              <span className="text-[10px] uppercase font-bold text-slate-500 text-right">current future bid price</span>
+              <span></span>
 
               {stats.topDiscounted.map((item, idx) => (
                 <React.Fragment key={item.symbol}>
                   <span className="text-slate-500 font-mono text-left">{idx + 1}.</span>
                   <span className="font-bold text-slate-300 font-mono truncate">{item.symbol}</span>
-                  <span className="text-slate-400 font-mono text-right">{item.cmp.toFixed(2)}</span>
+                  <span className="text-slate-400 font-mono text-right">{(item.current_future_bid ?? 0).toFixed(2)}</span>
                   <span className="text-rose-400 font-bold font-mono text-right">{(item.current_percent ?? 0).toFixed(2)}%</span>
                 </React.Fragment>
               ))}

@@ -36,6 +36,7 @@ export default function DashboardPage() {
               name: item.name,
               lot_size: item.lot_size,
               cmp: 0.0,
+              current_future_bid: 0.0,
               current_bid_percent: 0.0,
               current_ask_percent: 0.0,
               next_bid_percent: 0.0,

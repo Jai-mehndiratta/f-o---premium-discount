@@ -76,6 +76,7 @@ class WebSocketManager:
             for symbol, val in snapshot.items():
                 client_state[symbol] = {
                     "cmp": val["cmp"],
+                    "current_future_bid": val.get("current_future_bid", 0.0),
                     "current_bid_percent": val["current_bid_percent"],
                     "current_ask_percent": val["current_ask_percent"],
                     "next_bid_percent": val["next_bid_percent"],
@@ -130,6 +131,7 @@ class WebSocketManager:
                                 # First time this symbol is sent to this client
                                 delta[symbol] = {
                                     "cmp": current_data["cmp"],
+                                    "current_future_bid": current_data.get("current_future_bid", 0.0),
                                     "current_bid_percent": current_data["current_bid_percent"],
                                     "current_ask_percent": current_data["current_ask_percent"],
                                     "next_bid_percent": current_data["next_bid_percent"],
@@ -142,6 +144,7 @@ class WebSocketManager:
                                 changed_fields = {}
                                 for key in (
                                     "cmp", 
+                                    "current_future_bid",
                                     "current_bid_percent", 
                                     "current_ask_percent", 
                                     "next_bid_percent", 

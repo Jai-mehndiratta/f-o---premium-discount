@@ -30,6 +30,7 @@ class InMemoryCache(BaseCache):
                     "name": record.name,
                     "lot_size": record.lot_size,
                     "cmp": 0.0,
+                    "current_future_bid": 0.0,
                     "current_bid_percent": 0.0,
                     "current_ask_percent": 0.0,
                     "next_bid_percent": 0.0,
@@ -38,7 +39,7 @@ class InMemoryCache(BaseCache):
                     "far_ask_percent": 0.0
                 }
             logger.info(f"InMemoryCache seeded with {len(self._cache)} static F&O metadata rows.")
-
+            
     async def update_prices(
         self, 
         symbol: str, 
@@ -65,6 +66,7 @@ class InMemoryCache(BaseCache):
             # Formula: ((Future - Spot) / Spot) * 100 (for non-index symbols)
             if spot > 0:
                 if symbol == "INDIAVIX":
+                    item["current_future_bid"] = 0.0
                     item["current_bid_percent"] = 0.0
                     item["current_ask_percent"] = 0.0
                     item["next_bid_percent"] = 0.0
@@ -72,6 +74,7 @@ class InMemoryCache(BaseCache):
                     item["far_bid_percent"] = 0.0
                     item["far_ask_percent"] = 0.0
                 else:
+                    item["current_future_bid"] = current_bid
                     item["current_bid_percent"] = round(((current_bid - spot) / spot) * 100, 4) if current_bid > 0 else 0.0
                     item["current_ask_percent"] = round(((current_ask - spot) / spot) * 100, 4) if current_ask > 0 else 0.0
                     item["next_bid_percent"]    = round(((next_bid    - spot) / spot) * 100, 4) if next_bid    > 0 else 0.0
@@ -79,6 +82,7 @@ class InMemoryCache(BaseCache):
                     item["far_bid_percent"]     = round(((far_bid     - spot) / spot) * 100, 4) if far_bid     > 0 else 0.0
                     item["far_ask_percent"]     = round(((far_ask     - spot) / spot) * 100, 4) if far_ask     > 0 else 0.0
             else:
+                item["current_future_bid"] = 0.0
                 item["current_bid_percent"] = 0.0
                 item["current_ask_percent"] = 0.0
                 item["next_bid_percent"] = 0.0
