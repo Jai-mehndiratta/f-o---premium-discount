@@ -14,7 +14,17 @@ export default function StatsBanner({ data, historicalStats }: StatsBannerProps)
   const daysToExpiry = getDaysToExpiry();
 
   const stats = useMemo(() => {
-    const list = Object.values(data).filter(
+    const list = Object.values(data).map(item => {
+      const current_percent = (item.current_bid_percent + item.current_ask_percent) / 2.0;
+      const next_percent = (item.next_bid_percent + item.next_ask_percent) / 2.0;
+      const far_percent = (item.far_bid_percent + item.far_ask_percent) / 2.0;
+      return {
+        ...item,
+        current_percent,
+        next_percent,
+        far_percent,
+      };
+    }).filter(
       item => item.cmp > 0 && item.symbol !== "INDIAVIX" && item.current_percent !== 0
     );
     const total = list.length;
@@ -198,7 +208,7 @@ export default function StatsBanner({ data, historicalStats }: StatsBannerProps)
                   <span className="text-slate-500 font-mono text-left">{idx + 1}.</span>
                   <span className="font-bold text-slate-300 font-mono truncate">{item.symbol}</span>
                   <span className="text-slate-400 font-mono text-right">{item.cmp.toFixed(2)}</span>
-                  <span className="text-emerald-400 font-bold font-mono text-right">+{item.current_percent.toFixed(2)}%</span>
+                  <span className="text-emerald-400 font-bold font-mono text-right">+{(item.current_percent ?? 0).toFixed(2)}%</span>
                 </React.Fragment>
               ))}
             </div>
@@ -217,7 +227,7 @@ export default function StatsBanner({ data, historicalStats }: StatsBannerProps)
                   <span className="text-slate-500 font-mono text-left">{idx + 1}.</span>
                   <span className="font-bold text-slate-300 font-mono truncate">{item.symbol}</span>
                   <span className="text-slate-400 font-mono text-right">{item.cmp.toFixed(2)}</span>
-                  <span className="text-rose-400 font-bold font-mono text-right">{item.current_percent.toFixed(2)}%</span>
+                  <span className="text-rose-400 font-bold font-mono text-right">{(item.current_percent ?? 0).toFixed(2)}%</span>
                 </React.Fragment>
               ))}
             </div>

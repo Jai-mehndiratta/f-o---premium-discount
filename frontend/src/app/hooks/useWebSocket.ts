@@ -5,9 +5,15 @@ export interface CompanyMarketData {
   name: string;
   lot_size: number;
   cmp: number;
-  current_percent: number;
-  next_percent: number;
-  far_percent: number;
+  current_bid_percent: number;
+  current_ask_percent: number;
+  next_bid_percent: number;
+  next_ask_percent: number;
+  far_bid_percent: number;
+  far_ask_percent: number;
+  current_percent?: number;
+  next_percent?: number;
+  far_percent?: number;
 }
 
 export type ConnectionStatus = "connecting" | "connected" | "disconnected" | "reconnecting";

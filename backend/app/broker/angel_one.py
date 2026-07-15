@@ -164,29 +164,43 @@ class AngelOneBrokerClient(BaseBrokerClient):
                     tokens.append({
                         "exchangeType": meta["exchange_type"],
                         "token": token_str,
+                        "type": meta["type"],
                     })
 
             if tokens:
-                merged: Dict[int, List[str]] = {}
-                for t in tokens:
-                    ex = t["exchangeType"]
-                    merged.setdefault(ex, []).append(t["token"])
-
-                token_list = [
-                    {"exchangeType": ex, "tokens": list(set(toks))}
-                    for ex, toks in merged.items()
-                ]
+                # Separate spot and futures
+                spot_tokens = [t for t in tokens if t["type"] == "spot"]
+                fut_tokens = [t for t in tokens if t["type"] in ("current", "next", "far")]
 
                 correlation_id = f"fo_dash_sub_{int(time.time())}"
-                try:
-                    # Mode 1 is LTP (last traded price)
-                    self._ws.subscribe(correlation_id=correlation_id, mode=1, token_list=token_list)
-                    logger.info(
-                        f"Angel One subscribed to {sum(len(m['tokens']) for m in token_list)} "
-                        f"tokens across {len(token_list)} exchanges"
-                    )
-                except Exception as e:
-                    logger.error(f"Failed to subscribe on Angel One WS: {e}")
+
+                if spot_tokens:
+                    merged_spot: Dict[int, List[str]] = {}
+                    for t in spot_tokens:
+                        merged_spot.setdefault(t["exchangeType"], []).append(t["token"])
+                    spot_token_list = [
+                        {"exchangeType": ex, "tokens": list(set(toks))}
+                        for ex, toks in merged_spot.items()
+                    ]
+                    try:
+                        self._ws.subscribe(correlation_id=correlation_id + "_spot", mode=1, token_list=spot_token_list)
+                        logger.info(f"Angel One subscribed to {sum(len(m['tokens']) for m in spot_token_list)} spot tokens (mode 1)")
+                    except Exception as e:
+                        logger.error(f"Failed to subscribe spot tokens on Angel One WS: {e}")
+
+                if fut_tokens:
+                    merged_fut: Dict[int, List[str]] = {}
+                    for t in fut_tokens:
+                        merged_fut.setdefault(t["exchangeType"], []).append(t["token"])
+                    fut_token_list = [
+                        {"exchangeType": ex, "tokens": list(set(toks))}
+                        for ex, toks in merged_fut.items()
+                    ]
+                    try:
+                        self._ws.subscribe(correlation_id=correlation_id + "_fut", mode=3, token_list=fut_token_list)
+                        logger.info(f"Angel One subscribed to {sum(len(m['tokens']) for m in fut_token_list)} futures tokens (mode 3)")
+                    except Exception as e:
+                        logger.error(f"Failed to subscribe futures tokens on Angel One WS: {e}")
         finally:
             self._subscribe_in_progress = False
 
@@ -196,24 +210,41 @@ class AngelOneBrokerClient(BaseBrokerClient):
         if not self.is_connected or not self._ws:
             return
 
-        tokens_to_remove: Dict[int, List[str]] = {}
+        spot_tokens_to_remove: Dict[int, List[str]] = {}
+        fut_tokens_to_remove: Dict[int, List[str]] = {}
+
         for tok, meta in list(self._token_map.items()):
             if meta["symbol"] in symbols:
                 ex = meta["exchange_type"]
-                tokens_to_remove.setdefault(ex, []).append(tok)
+                if meta["type"] == "spot":
+                    spot_tokens_to_remove.setdefault(ex, []).append(tok)
+                else:
+                    fut_tokens_to_remove.setdefault(ex, []).append(tok)
                 del self._token_map[tok]
 
-        if tokens_to_remove:
+        correlation_id = f"fo_dash_unsub_{int(time.time())}"
+
+        if spot_tokens_to_remove:
             token_list = [
                 {"exchangeType": ex, "tokens": list(set(toks))}
-                for ex, toks in tokens_to_remove.items()
+                for ex, toks in spot_tokens_to_remove.items()
             ]
-            correlation_id = f"fo_dash_unsub_{int(time.time())}"
             try:
-                self._ws.unsubscribe(correlation_id=correlation_id, mode=1, token_list=token_list)
-                logger.info(f"Angel One unsubscribed from tokens: {token_list}")
+                self._ws.unsubscribe(correlation_id=correlation_id + "_spot", mode=1, token_list=token_list)
+                logger.info(f"Angel One unsubscribed spot tokens (mode 1): {token_list}")
             except Exception as e:
-                logger.error(f"Failed to unsubscribe on Angel One WS: {e}")
+                logger.error(f"Failed to unsubscribe spot tokens on Angel One WS: {e}")
+
+        if fut_tokens_to_remove:
+            token_list = [
+                {"exchangeType": ex, "tokens": list(set(toks))}
+                for ex, toks in fut_tokens_to_remove.items()
+            ]
+            try:
+                self._ws.unsubscribe(correlation_id=correlation_id + "_fut", mode=3, token_list=token_list)
+                logger.info(f"Angel One unsubscribed futures tokens (mode 3): {token_list}")
+            except Exception as e:
+                logger.error(f"Failed to unsubscribe futures tokens on Angel One WS: {e}")
 
     async def _subscribe_all_current(self) -> None:
         """Helper to re-subscribe to all symbols in the current list."""
@@ -228,24 +259,40 @@ class AngelOneBrokerClient(BaseBrokerClient):
                 tokens.append({
                     "exchangeType": meta["exchange_type"],
                     "token": token_str,
+                    "type": meta["type"],
                 })
 
         if tokens:
-            merged: Dict[int, List[str]] = {}
-            for t in tokens:
-                ex = t["exchangeType"]
-                merged.setdefault(ex, []).append(t["token"])
-
-            token_list = [
-                {"exchangeType": ex, "tokens": list(set(toks))}
-                for ex, toks in merged.items()
-            ]
+            spot_tokens = [t for t in tokens if t["type"] == "spot"]
+            fut_tokens = [t for t in tokens if t["type"] in ("current", "next", "far")]
 
             correlation_id = f"fo_dash_resub_{int(time.time())}"
-            try:
-                self._ws.subscribe(correlation_id=correlation_id, mode=1, token_list=token_list)
-            except Exception as e:
-                logger.error(f"Failed to resubscribe on Angel One WS: {e}")
+
+            if spot_tokens:
+                merged_spot: Dict[int, List[str]] = {}
+                for t in spot_tokens:
+                    merged_spot.setdefault(t["exchangeType"], []).append(t["token"])
+                spot_token_list = [
+                    {"exchangeType": ex, "tokens": list(set(toks))}
+                    for ex, toks in merged_spot.items()
+                ]
+                try:
+                    self._ws.subscribe(correlation_id=correlation_id + "_spot", mode=1, token_list=spot_token_list)
+                except Exception as e:
+                    logger.error(f"Failed to resubscribe spot tokens on Angel One WS: {e}")
+
+            if fut_tokens:
+                merged_fut: Dict[int, List[str]] = {}
+                for t in fut_tokens:
+                    merged_fut.setdefault(t["exchangeType"], []).append(t["token"])
+                fut_token_list = [
+                    {"exchangeType": ex, "tokens": list(set(toks))}
+                    for ex, toks in merged_fut.items()
+                ]
+                try:
+                    self._ws.subscribe(correlation_id=correlation_id + "_fut", mode=3, token_list=fut_token_list)
+                except Exception as e:
+                    logger.error(f"Failed to resubscribe futures tokens on Angel One WS: {e}")
 
     # ── Authentication ──────────────────────────────────────────────────
 
@@ -310,31 +357,59 @@ class AngelOneBrokerClient(BaseBrokerClient):
 
         Tick gate rule:
           - INDIAVIX: fires as soon as spot > 0.
-          - All other symbols: fires as soon as BOTH spot > 0 AND current > 0.
+          - All other symbols: fires as soon as spot > 0 AND current_bid > 0 AND current_ask > 0.
             next/far default to 0.0 if their contracts haven't ticked yet — the
             frontend already renders '—' for 0.0 values, so this is safe and
             prevents a stock from being permanently invisible due to an illiquid
             far-month contract.
         """
         token = data.get("token")
-        ltp_raw = data.get("last_traded_price")
-
-        if not token or ltp_raw is None or ltp_raw <= 0 or token not in self._token_map:
+        if not token or token not in self._token_map:
             return
 
-        # Angel One sends prices in paise (÷100 for rupees)
-        ltp = float(ltp_raw) / 100.0
         mapping = self._token_map[token]
         symbol = mapping["symbol"]
         contract_type = mapping["type"]
 
         if symbol not in self._price_buffer:
             self._price_buffer[symbol] = {
-                "spot": 0.0, "current": 0.0, "next": 0.0, "far": 0.0,
+                "spot": 0.0,
+                "current_bid": 0.0,
+                "current_ask": 0.0,
+                "next_bid": 0.0,
+                "next_ask": 0.0,
+                "far_bid": 0.0,
+                "far_ask": 0.0,
             }
 
-        prev_was_zero = self._price_buffer[symbol][contract_type] == 0.0
-        self._price_buffer[symbol][contract_type] = ltp
+        prev_was_zero = False
+        if contract_type == "spot":
+            ltp_raw = data.get("last_traded_price")
+            if ltp_raw is not None and ltp_raw > 0:
+                ltp = float(ltp_raw) / 100.0
+                prev_was_zero = self._price_buffer[symbol]["spot"] == 0.0
+                self._price_buffer[symbol]["spot"] = ltp
+        else:
+            # Futures contracts
+            bid = 0.0
+            ask = 0.0
+
+            buy_data = data.get("best_5_buy_data", [])
+            buy_prices = [float(x.get("price", 0.0)) / 100.0 for x in buy_data if x.get("price", 0.0) > 0]
+            if buy_prices:
+                bid = max(buy_prices)
+
+            sell_data = data.get("best_5_sell_data", [])
+            sell_prices = [float(x.get("price", 0.0)) / 100.0 for x in sell_data if x.get("price", 0.0) > 0]
+            if sell_prices:
+                ask = min(sell_prices)
+
+            if bid > 0:
+                prev_was_zero = prev_was_zero or (self._price_buffer[symbol][f"{contract_type}_bid"] == 0.0)
+                self._price_buffer[symbol][f"{contract_type}_bid"] = bid
+            if ask > 0:
+                prev_was_zero = prev_was_zero or (self._price_buffer[symbol][f"{contract_type}_ask"] == 0.0)
+                self._price_buffer[symbol][f"{contract_type}_ask"] = ask
 
         prices = self._price_buffer[symbol]
         is_vix = symbol == "INDIAVIX"
@@ -342,34 +417,40 @@ class AngelOneBrokerClient(BaseBrokerClient):
         if is_vix:
             if prices["spot"] > 0.0 and self.tick_callback:
                 try:
-                    await self.tick_callback(symbol, prices["spot"], 0.0, 0.0, 0.0)
+                    await self.tick_callback(
+                        symbol,
+                        prices["spot"],
+                        0.0, 0.0,
+                        0.0, 0.0,
+                        0.0, 0.0
+                    )
                 except Exception as e:
                     logger.error(f"Tick callback error for {symbol}: {e}")
         else:
-            # STRICT GATE: spot AND current must both be non-zero.
-            # next/far are allowed to be 0.0 — they will display as '—' on the UI.
-            # This prevents an illiquid far-month contract from silently blocking
-            # the entire row from ever appearing.
+            # STRICT GATE: spot and current month bid AND ask must be > 0.0
             spot_ok = prices["spot"] > 0.0
-            current_ok = prices["current"] > 0.0
+            current_ok = prices["current_bid"] > 0.0 and prices["current_ask"] > 0.0
 
             if spot_ok and current_ok and self.tick_callback:
                 # Log the very first time a symbol fires (helps detect any stocks
                 # that never receive a spot or current tick in production logs).
-                if prev_was_zero and contract_type in ("spot", "current"):
+                if prev_was_zero and (contract_type == "spot" or contract_type == "current"):
                     logger.info(
                         f"[FIRST TICK] {symbol} | spot={prices['spot']:.2f} "
-                        f"cur={prices['current']:.2f} "
-                        f"nxt={prices['next']:.2f} "
-                        f"far={prices['far']:.2f}"
+                        f"cur_bid={prices['current_bid']:.2f} cur_ask={prices['current_ask']:.2f} "
+                        f"nxt_bid={prices['next_bid']:.2f} nxt_ask={prices['next_ask']:.2f} "
+                        f"far_bid={prices['far_bid']:.2f} far_ask={prices['far_ask']:.2f}"
                     )
                 try:
                     await self.tick_callback(
                         symbol,
                         prices["spot"],
-                        prices["current"],
-                        prices["next"],
-                        prices["far"],
+                        prices["current_bid"],
+                        prices["current_ask"],
+                        prices["next_bid"],
+                        prices["next_ask"],
+                        prices["far_bid"],
+                        prices["far_ask"],
                     )
                 except Exception as e:
                     logger.error(f"Tick callback error for {symbol}: {e}")

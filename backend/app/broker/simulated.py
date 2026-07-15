@@ -164,9 +164,16 @@ class SimulatedBrokerClient(BaseBrokerClient):
 
                     # ── Derive futures prices ─────────────────────
                     factors = self._premium_factors.get(symbol, {})
-                    current_future = self._derive_future(new_spot, factors.get("current", 0.003))
-                    next_future = self._derive_future(new_spot, factors.get("next", 0.007))
-                    far_future = self._derive_future(new_spot, factors.get("far", 0.012))
+                    cur_mid = self._derive_future(new_spot, factors.get("current", 0.003))
+                    nxt_mid = self._derive_future(new_spot, factors.get("next", 0.007))
+                    far_mid = self._derive_future(new_spot, factors.get("far", 0.012))
+
+                    current_bid = cur_mid * random.uniform(0.9997, 0.9999)
+                    current_ask = cur_mid * random.uniform(1.0001, 1.0003)
+                    next_bid = nxt_mid * random.uniform(0.9994, 0.9998)
+                    next_ask = nxt_mid * random.uniform(1.0002, 1.0006)
+                    far_bid = far_mid * random.uniform(0.9990, 0.9996)
+                    far_ask = far_mid * random.uniform(1.0004, 1.0010)
 
                     # ── Fire the unified callback ─────────────────
                     if self.tick_callback:
@@ -174,9 +181,12 @@ class SimulatedBrokerClient(BaseBrokerClient):
                             await self.tick_callback(
                                 symbol,
                                 round(new_spot, 2),
-                                round(current_future, 2),
-                                round(next_future, 2),
-                                round(far_future, 2),
+                                round(current_bid, 2),
+                                round(current_ask, 2),
+                                round(next_bid, 2),
+                                round(next_ask, 2),
+                                round(far_bid, 2),
+                                round(far_ask, 2),
                             )
                         except Exception as e:
                             logger.error(f"Tick callback error for {symbol}: {e}")

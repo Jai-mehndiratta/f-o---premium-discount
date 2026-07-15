@@ -97,9 +97,12 @@ class MarketDataService:
         self, 
         symbol: str, 
         spot: float, 
-        current_future: float, 
-        next_future: float, 
-        far_future: float
+        current_bid: float, 
+        current_ask: float, 
+        next_bid: float, 
+        next_ask: float, 
+        far_bid: float, 
+        far_ask: float
     ) -> None:
         """
         Tick callback triggered from the Broker Client.
@@ -107,4 +110,13 @@ class MarketDataService:
         """
         if not self.is_running:
             return
-        await self.cache.update_prices(symbol, spot, current_future, next_future, far_future)
+        await self.cache.update_prices(
+            symbol, 
+            spot, 
+            current_bid, 
+            current_ask, 
+            next_bid, 
+            next_ask, 
+            far_bid, 
+            far_ask
+        )

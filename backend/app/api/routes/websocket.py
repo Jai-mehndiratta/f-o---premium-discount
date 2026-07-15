@@ -76,9 +76,12 @@ class WebSocketManager:
             for symbol, val in snapshot.items():
                 client_state[symbol] = {
                     "cmp": val["cmp"],
-                    "current_percent": val["current_percent"],
-                    "next_percent": val["next_percent"],
-                    "far_percent": val["far_percent"],
+                    "current_bid_percent": val["current_bid_percent"],
+                    "current_ask_percent": val["current_ask_percent"],
+                    "next_bid_percent": val["next_bid_percent"],
+                    "next_ask_percent": val["next_ask_percent"],
+                    "far_bid_percent": val["far_bid_percent"],
+                    "far_ask_percent": val["far_ask_percent"],
                 }
             self._client_states[websocket] = client_state
 
@@ -127,14 +130,25 @@ class WebSocketManager:
                                 # First time this symbol is sent to this client
                                 delta[symbol] = {
                                     "cmp": current_data["cmp"],
-                                    "current_percent": current_data["current_percent"],
-                                    "next_percent": current_data["next_percent"],
-                                    "far_percent": current_data["far_percent"],
+                                    "current_bid_percent": current_data["current_bid_percent"],
+                                    "current_ask_percent": current_data["current_ask_percent"],
+                                    "next_bid_percent": current_data["next_bid_percent"],
+                                    "next_ask_percent": current_data["next_ask_percent"],
+                                    "far_bid_percent": current_data["far_bid_percent"],
+                                    "far_ask_percent": current_data["far_ask_percent"],
                                 }
                             else:
                                 # Only include fields whose values actually changed
                                 changed_fields = {}
-                                for key in ("cmp", "current_percent", "next_percent", "far_percent"):
+                                for key in (
+                                    "cmp", 
+                                    "current_bid_percent", 
+                                    "current_ask_percent", 
+                                    "next_bid_percent", 
+                                    "next_ask_percent", 
+                                    "far_bid_percent", 
+                                    "far_ask_percent"
+                                ):
                                     if current_data[key] != last_data.get(key):
                                         changed_fields[key] = current_data[key]
                                 if changed_fields:

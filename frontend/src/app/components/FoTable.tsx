@@ -7,11 +7,11 @@ interface FoTableProps {
   searchQuery: string;
 }
 
-type SortField = "symbol" | "name" | "cmp" | "lot_size" | "current_percent" | "next_percent" | "far_percent";
+type SortField = "symbol" | "name" | "cmp" | "lot_size" | "current_bid_percent" | "current_ask_percent" | "next_bid_percent" | "next_ask_percent" | "far_bid_percent" | "far_ask_percent";
 type SortOrder = "asc" | "desc";
 
 export default function FoTable({ data, searchQuery }: FoTableProps) {
-  const [sortField, setSortField] = useState<SortField>("current_percent");
+  const [sortField, setSortField] = useState<SortField>("current_bid_percent");
   const [sortOrder, setSortOrder] = useState<SortOrder>("desc");
   const parentRef = useRef<HTMLDivElement>(null);
 
@@ -97,54 +97,77 @@ export default function FoTable({ data, searchQuery }: FoTableProps) {
     );
   };
 
+  const gridTemplate = "40px 100px minmax(130px, 1.5fr) 100px 75px 1fr 1fr 1fr 1fr 1fr 1fr";
+
   return (
     <div className="w-full bg-slate-950/40 border border-slate-800/80 rounded-xl overflow-hidden shadow-2xl backdrop-blur-sm flex flex-col h-[calc(100vh-140px)]">
       {/* Header */}
-      <div className="grid grid-cols-12 bg-slate-900/90 border-b border-slate-800 text-xs font-semibold tracking-wider text-slate-400 uppercase select-none px-4 py-3.5">
-        <div className="col-span-1 text-left">
+      <div 
+        className="bg-slate-900/90 border-b border-slate-800 text-[10px] sm:text-xs font-semibold tracking-wider text-slate-400 uppercase select-none px-4 py-3.5"
+        style={{ display: "grid", gridTemplateColumns: gridTemplate, gap: "12px", alignItems: "center" }}
+      >
+        <div className="text-left">
           #
         </div>
         <button
           onClick={() => handleSort("symbol")}
-          className="col-span-1 flex items-center text-left hover:text-slate-200 transition-colors focus:outline-none"
+          className="flex items-center text-left hover:text-slate-200 transition-colors focus:outline-none"
         >
           Symbol {renderSortIndicator("symbol")}
         </button>
         <button
           onClick={() => handleSort("name")}
-          className="col-span-2 flex items-center text-left hover:text-slate-200 transition-colors focus:outline-none"
+          className="flex items-center text-left hover:text-slate-200 transition-colors focus:outline-none"
         >
           Company {renderSortIndicator("name")}
         </button>
         <button
           onClick={() => handleSort("cmp")}
-          className="col-span-1 flex items-center justify-end hover:text-slate-200 transition-colors focus:outline-none"
+          className="flex items-center justify-end hover:text-slate-200 transition-colors focus:outline-none"
         >
           CMP {renderSortIndicator("cmp")}
         </button>
         <button
           onClick={() => handleSort("lot_size")}
-          className="col-span-1 flex items-center justify-end hover:text-slate-200 transition-colors focus:outline-none"
+          className="flex items-center justify-end hover:text-slate-200 transition-colors focus:outline-none"
         >
           Lot {renderSortIndicator("lot_size")}
         </button>
         <button
-          onClick={() => handleSort("current_percent")}
-          className="col-span-2 flex items-center justify-end hover:text-slate-200 transition-colors focus:outline-none"
+          onClick={() => handleSort("current_bid_percent")}
+          className="flex items-center justify-end hover:text-slate-200 transition-colors focus:outline-none"
         >
-          Curr % {renderSortIndicator("current_percent")}
+          Cur Bid % {renderSortIndicator("current_bid_percent")}
         </button>
         <button
-          onClick={() => handleSort("next_percent")}
-          className="col-span-2 flex items-center justify-end hover:text-slate-200 transition-colors focus:outline-none"
+          onClick={() => handleSort("current_ask_percent")}
+          className="flex items-center justify-end hover:text-slate-200 transition-colors focus:outline-none"
         >
-          Next % {renderSortIndicator("next_percent")}
+          Cur Ask % {renderSortIndicator("current_ask_percent")}
         </button>
         <button
-          onClick={() => handleSort("far_percent")}
-          className="col-span-2 flex items-center justify-end hover:text-slate-200 transition-colors focus:outline-none"
+          onClick={() => handleSort("next_bid_percent")}
+          className="flex items-center justify-end hover:text-slate-200 transition-colors focus:outline-none"
         >
-          Far % {renderSortIndicator("far_percent")}
+          Nxt Bid % {renderSortIndicator("next_bid_percent")}
+        </button>
+        <button
+          onClick={() => handleSort("next_ask_percent")}
+          className="flex items-center justify-end hover:text-slate-200 transition-colors focus:outline-none"
+        >
+          Nxt Ask % {renderSortIndicator("next_ask_percent")}
+        </button>
+        <button
+          onClick={() => handleSort("far_bid_percent")}
+          className="flex items-center justify-end hover:text-slate-200 transition-colors focus:outline-none"
+        >
+          Far Bid % {renderSortIndicator("far_bid_percent")}
+        </button>
+        <button
+          onClick={() => handleSort("far_ask_percent")}
+          className="flex items-center justify-end hover:text-slate-200 transition-colors focus:outline-none"
+        >
+          Far Ask % {renderSortIndicator("far_ask_percent")}
         </button>
       </div>
 
@@ -165,57 +188,79 @@ export default function FoTable({ data, searchQuery }: FoTableProps) {
           >
             {rowVirtualizer.getVirtualItems().map((virtualRow) => {
               const item = sortedData[virtualRow.index];
-              const curPct = formatPercentage(item.current_percent);
-              const nxtPct = formatPercentage(item.next_percent);
-              const farPct = formatPercentage(item.far_percent);
+              const curBid = formatPercentage(item.current_bid_percent);
+              const curAsk = formatPercentage(item.current_ask_percent);
+              const nxtBid = formatPercentage(item.next_bid_percent);
+              const nxtAsk = formatPercentage(item.next_ask_percent);
+              const farBid = formatPercentage(item.far_bid_percent);
+              const farAsk = formatPercentage(item.far_ask_percent);
 
               return (
                 <div
                   key={item.symbol}
-                  className="grid grid-cols-12 px-4 py-3 items-center border-b border-slate-900/80 hover:bg-slate-900/35 transition-colors absolute w-full left-0 top-0 text-sm"
+                  className="px-4 py-3 items-center border-b border-slate-900/80 hover:bg-slate-900/35 transition-colors absolute w-full left-0 top-0 text-xs sm:text-sm"
                   style={{
                     height: `${virtualRow.size}px`,
                     transform: `translateY(${virtualRow.start}px)`,
+                    display: "grid",
+                    gridTemplateColumns: gridTemplate,
+                    gap: "12px",
+                    alignItems: "center"
                   }}
                 >
                   {/* S.No */}
-                  <div className="col-span-1 text-left font-mono text-slate-500">
+                  <div className="text-left font-mono text-slate-500">
                     {virtualRow.index + 1}
                   </div>
 
                   {/* Symbol */}
-                  <div className="col-span-1 text-left font-bold text-slate-200 font-mono truncate pr-1">
+                  <div className="text-left font-bold text-slate-200 font-mono truncate pr-1">
                     {item.symbol}
                   </div>
 
                   {/* Company Name */}
-                  <div className="col-span-2 text-left text-slate-400 text-xs truncate pr-2">
+                  <div className="text-left text-slate-400 text-xs truncate pr-2">
                     {item.name}
                   </div>
 
                   {/* CMP */}
-                  <div className="col-span-1 text-right font-mono font-semibold text-slate-300">
+                  <div className="text-right font-mono font-semibold text-slate-300">
                     {item.cmp > 0 ? item.cmp.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : "—"}
                   </div>
 
                   {/* Lot Size */}
-                  <div className="col-span-1 text-right font-mono text-slate-400">
+                  <div className="text-right font-mono text-slate-400">
                     {item.lot_size.toLocaleString("en-IN")}
                   </div>
 
-                  {/* Current Month % */}
-                  <div className={`col-span-2 text-right ${curPct.colorClass}`}>
-                    {item.cmp > 0 ? curPct.text : "—"}
+                  {/* Current Month Bid % */}
+                  <div className={`text-right ${curBid.colorClass}`}>
+                    {item.cmp > 0 ? curBid.text : "—"}
                   </div>
 
-                  {/* Next Month % */}
-                  <div className={`col-span-2 text-right ${nxtPct.colorClass}`}>
-                    {item.cmp > 0 ? nxtPct.text : "—"}
+                  {/* Current Month Ask % */}
+                  <div className={`text-right ${curAsk.colorClass}`}>
+                    {item.cmp > 0 ? curAsk.text : "—"}
                   </div>
 
-                  {/* Far Month % */}
-                  <div className={`col-span-2 text-right ${farPct.colorClass}`}>
-                    {item.cmp > 0 ? farPct.text : "—"}
+                  {/* Next Month Bid % */}
+                  <div className={`text-right ${nxtBid.colorClass}`}>
+                    {item.cmp > 0 ? nxtBid.text : "—"}
+                  </div>
+
+                  {/* Next Month Ask % */}
+                  <div className={`text-right ${nxtAsk.colorClass}`}>
+                    {item.cmp > 0 ? nxtAsk.text : "—"}
+                  </div>
+
+                  {/* Far Month Bid % */}
+                  <div className={`text-right ${farBid.colorClass}`}>
+                    {item.cmp > 0 ? farBid.text : "—"}
+                  </div>
+
+                  {/* Far Month Ask % */}
+                  <div className={`text-right ${farAsk.colorClass}`}>
+                    {item.cmp > 0 ? farAsk.text : "—"}
                   </div>
                 </div>
               );

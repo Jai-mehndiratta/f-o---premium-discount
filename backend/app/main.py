@@ -155,7 +155,9 @@ async def _daily_premium_snapshot(cache) -> None:
                 if symbol == "INDIAVIX":
                     vix = item.get("cmp", 0.0)
                     continue
-                cur_pct = item.get("current_percent", 0.0)
+                cur_bid = item.get("current_bid_percent", 0.0)
+                cur_ask = item.get("current_ask_percent", 0.0)
+                cur_pct = (cur_bid + cur_ask) / 2.0
                 cmp = item.get("cmp", 0.0)
                 lot = item.get("lot_size", 0)
                 if cur_pct != 0.0 and cmp > 0 and lot > 0:

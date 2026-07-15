@@ -127,7 +127,10 @@ class KiteBrokerClient(BaseBrokerClient):
         #                     symbol, 
         #                     prices["spot"], 
         #                     prices["current"], 
+        #                     prices["current"], 
         #                     prices["next"], 
+        #                     prices["next"], 
+        #                     prices["far"],
         #                     prices["far"]
         #                 ),
         #                 asyncio.get_event_loop()

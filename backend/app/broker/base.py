@@ -2,8 +2,8 @@ from abc import ABC, abstractmethod
 from typing import Callable, Coroutine, List
 
 # Type definition for tick handler callbacks:
-# (symbol, spot_price, current_future_price, next_future_price, far_future_price)
-TickCallback = Callable[[str, float, float, float, float], Coroutine[None, None, None]]
+# (symbol, spot_price, current_bid, current_ask, next_bid, next_ask, far_bid, far_ask)
+TickCallback = Callable[[str, float, float, float, float, float, float, float], Coroutine[None, None, None]]
 
 class BaseBrokerClient(ABC):
     """

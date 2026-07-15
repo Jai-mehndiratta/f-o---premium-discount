@@ -38,9 +38,12 @@ export default function DashboardPage() {
               name: item.name,
               lot_size: item.lot_size,
               cmp: 0.0,
-              current_percent: 0.0,
-              next_percent: 0.0,
-              far_percent: 0.0,
+              current_bid_percent: 0.0,
+              current_ask_percent: 0.0,
+              next_bid_percent: 0.0,
+              next_ask_percent: 0.0,
+              far_bid_percent: 0.0,
+              far_ask_percent: 0.0,
             };
           });
           setBootstrapData(mapped);

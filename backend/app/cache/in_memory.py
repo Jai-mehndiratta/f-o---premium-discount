@@ -30,9 +30,12 @@ class InMemoryCache(BaseCache):
                     "name": record.name,
                     "lot_size": record.lot_size,
                     "cmp": 0.0,
-                    "current_percent": 0.0,
-                    "next_percent": 0.0,
-                    "far_percent": 0.0
+                    "current_bid_percent": 0.0,
+                    "current_ask_percent": 0.0,
+                    "next_bid_percent": 0.0,
+                    "next_ask_percent": 0.0,
+                    "far_bid_percent": 0.0,
+                    "far_ask_percent": 0.0
                 }
             logger.info(f"InMemoryCache seeded with {len(self._cache)} static F&O metadata rows.")
 
@@ -40,9 +43,12 @@ class InMemoryCache(BaseCache):
         self, 
         symbol: str, 
         spot: float, 
-        current_future: float, 
-        next_future: float, 
-        far_future: float
+        current_bid: float, 
+        current_ask: float, 
+        next_bid: float, 
+        next_ask: float, 
+        far_bid: float, 
+        far_ask: float
     ) -> Optional[Dict[str, Any]]:
         """
         Updates spot/future values and computes relative percentages.
@@ -59,19 +65,26 @@ class InMemoryCache(BaseCache):
             # Formula: ((Future - Spot) / Spot) * 100 (for non-index symbols)
             if spot > 0:
                 if symbol == "INDIAVIX":
-                    item["current_percent"] = 0.0
-                    item["next_percent"] = 0.0
-                    item["far_percent"] = 0.0
+                    item["current_bid_percent"] = 0.0
+                    item["current_ask_percent"] = 0.0
+                    item["next_bid_percent"] = 0.0
+                    item["next_ask_percent"] = 0.0
+                    item["far_bid_percent"] = 0.0
+                    item["far_ask_percent"] = 0.0
                 else:
-                    # A futures price of 0.0 means no contract exists for that expiry —
-                    # computing (0 - spot) / spot would give -100%, so we guard against it.
-                    item["current_percent"] = round(((current_future - spot) / spot) * 100, 4) if current_future > 0 else 0.0
-                    item["next_percent"]    = round(((next_future    - spot) / spot) * 100, 4) if next_future    > 0 else 0.0
-                    item["far_percent"]     = round(((far_future     - spot) / spot) * 100, 4) if far_future     > 0 else 0.0
+                    item["current_bid_percent"] = round(((current_bid - spot) / spot) * 100, 4) if current_bid > 0 else 0.0
+                    item["current_ask_percent"] = round(((current_ask - spot) / spot) * 100, 4) if current_ask > 0 else 0.0
+                    item["next_bid_percent"]    = round(((next_bid    - spot) / spot) * 100, 4) if next_bid    > 0 else 0.0
+                    item["next_ask_percent"]    = round(((next_ask    - spot) / spot) * 100, 4) if next_ask    > 0 else 0.0
+                    item["far_bid_percent"]     = round(((far_bid     - spot) / spot) * 100, 4) if far_bid     > 0 else 0.0
+                    item["far_ask_percent"]     = round(((far_ask     - spot) / spot) * 100, 4) if far_ask     > 0 else 0.0
             else:
-                item["current_percent"] = 0.0
-                item["next_percent"] = 0.0
-                item["far_percent"] = 0.0
+                item["current_bid_percent"] = 0.0
+                item["current_ask_percent"] = 0.0
+                item["next_bid_percent"] = 0.0
+                item["next_ask_percent"] = 0.0
+                item["far_bid_percent"] = 0.0
+                item["far_ask_percent"] = 0.0
                 
             self._cache[symbol] = item
             return dict(item)

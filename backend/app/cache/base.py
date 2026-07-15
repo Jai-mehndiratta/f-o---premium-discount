@@ -21,9 +21,12 @@ class BaseCache(ABC):
         self, 
         symbol: str, 
         spot: float, 
-        current_future: float, 
-        next_future: float, 
-        far_future: float
+        current_bid: float, 
+        current_ask: float, 
+        next_bid: float, 
+        next_ask: float, 
+        far_bid: float, 
+        far_ask: float
     ) -> Optional[Dict[str, Any]]:
         """
         Update the spot and future prices for a symbol, recalculate
