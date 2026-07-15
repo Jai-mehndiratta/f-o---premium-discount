@@ -9,3 +9,6 @@ if __name__ == "__main__":
 
     print(f"Starting F&O Analytics Dashboard Server on http://{host}:{port}")
     uvicorn.run("app.main:app", host=host, port=port, reload=use_reload)
+
+# Trigger redeploy
+
