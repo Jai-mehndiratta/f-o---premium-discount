@@ -4,13 +4,11 @@ import React, { useEffect, useState, useMemo } from "react";
 import { useWebSocket } from "./hooks/useWebSocket";
 import DashboardHeader from "./components/DashboardHeader";
 import StatsBanner from "./components/StatsBanner";
-import FilterGroup, { FilterType } from "./components/FilterGroup";
 import FoTable from "./components/FoTable";
 import { CompanyMarketData } from "./hooks/useWebSocket";
 
 export default function DashboardPage() {
   const [searchQuery, setSearchQuery] = useState("");
-  const [activeFilter, setActiveFilter] = useState<FilterType>("all");
   const [bootstrapData, setBootstrapData] = useState<Record<string, CompanyMarketData>>({});
   const [isBootstrapLoading, setIsBootstrapLoading] = useState(true);
   const [historicalStats, setHistoricalStats] = useState<{
@@ -86,11 +84,7 @@ export default function DashboardPage() {
     return merged;
   }, [bootstrapData, wsData]);
 
-  // Calculate live count for the filter badge
-  const filterCounts = useMemo(() => {
-    const list = Object.values(mergedData).filter((item) => item.symbol !== "INDIAVIX");
-    return { all: list.length };
-  }, [mergedData]);
+
 
   // Apply filters (all contracts only, excluding INDIAVIX)
   const filteredData = useMemo(() => {
@@ -133,11 +127,6 @@ export default function DashboardPage() {
           <>
             <StatsBanner data={mergedData} historicalStats={historicalStats || undefined} />
             <div className="flex flex-col gap-2 flex-1">
-              <FilterGroup 
-                activeFilter={activeFilter} 
-                setActiveFilter={setActiveFilter} 
-                counts={filterCounts} 
-              />
               <FoTable data={filteredData} searchQuery={searchQuery} />
             </div>
           </>

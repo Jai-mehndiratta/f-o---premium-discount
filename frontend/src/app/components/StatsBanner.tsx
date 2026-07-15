@@ -15,9 +15,9 @@ export default function StatsBanner({ data, historicalStats }: StatsBannerProps)
 
   const stats = useMemo(() => {
     const list = Object.values(data).map(item => {
-      const current_percent = (item.current_bid_percent + item.current_ask_percent) / 2.0;
-      const next_percent = (item.next_bid_percent + item.next_ask_percent) / 2.0;
-      const far_percent = (item.far_bid_percent + item.far_ask_percent) / 2.0;
+      const current_percent = item.current_bid_percent;
+      const next_percent = item.next_bid_percent;
+      const far_percent = item.far_bid_percent;
       return {
         ...item,
         current_percent,
@@ -202,7 +202,12 @@ export default function StatsBanner({ data, historicalStats }: StatsBannerProps)
           {stats.topPremium.length === 0 ? (
             <div className="text-xs text-slate-500 italic py-2 text-center">No premium stocks currently</div>
           ) : (
-            <div className="grid grid-cols-[24px_1fr_1fr_1fr] gap-y-1 gap-x-2 text-xs items-center">
+            <div className="grid grid-cols-[24px_1fr_1fr_1fr] gap-y-1.5 gap-x-2 text-xs items-center">
+              <span></span>
+              <span className="text-[10px] uppercase font-bold text-slate-500">Symbol</span>
+              <span className="text-[10px] uppercase font-bold text-slate-500 text-right">current ltp</span>
+              <span className="text-[10px] uppercase font-bold text-slate-500 text-right">lot</span>
+              
               {stats.topPremium.map((item, idx) => (
                 <React.Fragment key={item.symbol}>
                   <span className="text-slate-500 font-mono text-left">{idx + 1}.</span>
@@ -221,7 +226,12 @@ export default function StatsBanner({ data, historicalStats }: StatsBannerProps)
           {stats.topDiscounted.length === 0 ? (
             <div className="text-xs text-slate-500 italic py-2 text-center">No discounted stocks currently</div>
           ) : (
-            <div className="grid grid-cols-[24px_1fr_1fr_1fr] gap-y-1 gap-x-2 text-xs items-center">
+            <div className="grid grid-cols-[24px_1fr_1fr_1fr] gap-y-1.5 gap-x-2 text-xs items-center">
+              <span></span>
+              <span className="text-[10px] uppercase font-bold text-slate-500">Symbol</span>
+              <span className="text-[10px] uppercase font-bold text-slate-500 text-right">current ltp</span>
+              <span className="text-[10px] uppercase font-bold text-slate-500 text-right">lot</span>
+
               {stats.topDiscounted.map((item, idx) => (
                 <React.Fragment key={item.symbol}>
                   <span className="text-slate-500 font-mono text-left">{idx + 1}.</span>
