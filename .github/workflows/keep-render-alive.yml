@@ -10,4 +10,4 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Ping Render health endpoint
-        run: curl -sf https://f-o-premium-discount-1.onrender.com/health || true
+        run: curl -sf https://f-o-premium-discount-ng9o.onrender.com//health || true
