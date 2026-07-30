@@ -183,7 +183,7 @@ export default function StatsBanner({ data, historicalStats }: StatsBannerProps)
               {currentVix > 0 ? currentVix.toFixed(2) : "—"}
             </span>
             {currentVix > 0 && vixPercentChange != null && (
-              <span className={`text-xs font-semibold font-mono ${vixPercentChange >= 0 ? 'text-rose-500' : 'text-emerald-500'}`}>
+              <span className={`text-xs font-semibold font-mono ${vixPercentChange >= 0 ? 'text-emerald-500' : 'text-rose-500'}`}>
                 {vixPercentChange >= 0 ? "+" : ""}{vixPercentChange.toFixed(2)}%
               </span>
             )}
