@@ -610,8 +610,12 @@ class AngelOneBrokerClient(BaseBrokerClient):
 
         futures.sort(key=lambda x: parse_expiry(x.get("expiry", "")))
 
+        # Filter out contracts that expired before today
+        today_start = datetime.now().replace(hour=0, minute=0, second=0, microsecond=0)
+        valid_futures = [f for f in futures if parse_expiry(f.get("expiry", "")) >= today_start]
+
         type_labels = ["current", "next", "far"]
-        for i, fut in enumerate(futures[:3]):
+        for i, fut in enumerate(valid_futures[:3]):
             resolved[fut["token"]] = {
                 "symbol": symbol,
                 "type": type_labels[i],
