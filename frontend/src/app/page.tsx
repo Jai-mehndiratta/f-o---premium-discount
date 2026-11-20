@@ -43,6 +43,10 @@ export default function DashboardPage() {
               next_ask_percent: 0.0,
               far_bid_percent: 0.0,
               far_ask_percent: 0.0,
+              next_bid_available: false,
+              next_ask_available: false,
+              far_bid_available: false,
+              far_ask_available: false,
             };
           });
           setBootstrapData(mapped);

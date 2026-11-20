@@ -195,6 +195,13 @@ export default function FoTable({ data, searchQuery }: FoTableProps) {
               const farBid = formatPercentage(item.far_bid_percent);
               const farAsk = formatPercentage(item.far_ask_percent);
 
+              // Availability flags are sent by the backend. Fall back to a
+              // non-zero percentage for compatibility with older payloads.
+              const hasNxtBid = item.next_bid_available ?? item.next_bid_percent !== 0;
+              const hasNxtAsk = item.next_ask_available ?? item.next_ask_percent !== 0;
+              const hasFarBid = item.far_bid_available ?? item.far_bid_percent !== 0;
+              const hasFarAsk = item.far_ask_available ?? item.far_ask_percent !== 0;
+
               return (
                 <div
                   key={item.symbol}
@@ -245,22 +252,22 @@ export default function FoTable({ data, searchQuery }: FoTableProps) {
 
                   {/* Next Month Bid % */}
                   <div className={`text-right ${nxtBid.colorClass}`}>
-                    {item.cmp > 0 ? nxtBid.text : "—"}
+                    {item.cmp > 0 && hasNxtBid ? nxtBid.text : "—"}
                   </div>
 
                   {/* Next Month Ask % */}
                   <div className={`text-right ${nxtAsk.colorClass}`}>
-                    {item.cmp > 0 ? nxtAsk.text : "—"}
+                    {item.cmp > 0 && hasNxtAsk ? nxtAsk.text : "—"}
                   </div>
 
                   {/* Far Month Bid % */}
                   <div className={`text-right ${farBid.colorClass}`}>
-                    {item.cmp > 0 ? farBid.text : "—"}
+                    {item.cmp > 0 && hasFarBid ? farBid.text : "—"}
                   </div>
 
                   {/* Far Month Ask % */}
                   <div className={`text-right ${farAsk.colorClass}`}>
-                    {item.cmp > 0 ? farAsk.text : "—"}
+                    {item.cmp > 0 && hasFarAsk ? farAsk.text : "—"}
                   </div>
                 </div>
               );

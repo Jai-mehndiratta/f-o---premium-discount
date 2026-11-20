@@ -30,6 +30,11 @@ class AngelOneBrokerClient(BaseBrokerClient):
         "OpenAPIScripMaster.json"
     )
 
+    # Refresh the scrip master every 6 hours. Futures contracts roll over every
+    # month, so a permanently cached master would eventually lose the next/far
+    # expiries (and, after enough time, every expiry).
+    SCRIP_MASTER_TTL_SECONDS = 6 * 60 * 60
+
     # Angel One exchange type codes
     EXCH_NSE = 1   # Cash equities (NSE_CM)
     EXCH_NFO = 2   # F&O (NSE_FO)
@@ -65,6 +70,7 @@ class AngelOneBrokerClient(BaseBrokerClient):
 
         # Lazy-loaded scrip master cache
         self._scrip_master: Optional[List[dict]] = None
+        self._scrip_master_loaded_at: float = 0.0
         self.smart_connect: Optional[SmartConnect] = None
 
         # Lock to prevent concurrent scrip master downloads
@@ -127,6 +133,10 @@ class AngelOneBrokerClient(BaseBrokerClient):
         logger.info("Angel One daily token refresh: re-authenticating...")
         await self.disconnect()
 
+        # Refresh the instrument master before re-resolving tokens. This picks
+        # up monthly futures rollovers so the next/far contracts keep working.
+        await self._load_scrip_master(force=True)
+
         # Clear stale state
         self._token_map.clear()
         self._price_buffer.clear()
@@ -168,6 +178,20 @@ class AngelOneBrokerClient(BaseBrokerClient):
                     })
 
             if tokens:
+                resolved_counts = {"spot": 0, "current": 0, "next": 0, "far": 0}
+                for t in tokens:
+                    resolved_counts[t["type"]] = resolved_counts.get(t["type"], 0) + 1
+                logger.info(
+                    f"[TOKEN RESOLVE] {len(symbols_to_sub)} symbols → "
+                    f"spot={resolved_counts['spot']} current={resolved_counts['current']} "
+                    f"next={resolved_counts['next']} far={resolved_counts['far']}"
+                )
+                if resolved_counts["next"] == 0 or resolved_counts["far"] == 0:
+                    logger.warning(
+                        "Next/far futures contracts are missing. The scrip master may be "
+                        "stale — forcing a refresh on the next reconnect."
+                    )
+
                 # Separate spot and futures
                 spot_tokens = [t for t in tokens if t["type"] == "spot"]
                 fut_tokens = [t for t in tokens if t["type"] in ("current", "next", "far")]
@@ -474,8 +498,9 @@ class AngelOneBrokerClient(BaseBrokerClient):
 
         Returns:  {token_str: {symbol, type, exchange_type}}
         """
-        if self._scrip_master is None:
-            await self._load_scrip_master()
+        # The loader is TTL-aware: it re-downloads once the cached master is
+        # older than SCRIP_MASTER_TTL_SECONDS so monthly rollovers are visible.
+        await self._load_scrip_master()
 
         resolved: Dict[str, dict] = {}
         scrip = self._scrip_master or []
@@ -629,22 +654,38 @@ class AngelOneBrokerClient(BaseBrokerClient):
         )
         return resolved
 
-    async def _load_scrip_master(self) -> None:
-        """Download Angel One's public scrip master JSON (cached in memory).
+    async def _load_scrip_master(self, force: bool = False) -> None:
+        """Download Angel One's public scrip master JSON, cached with a TTL.
+
+        Futures contracts roll over monthly. Keeping the master cached forever
+        means the next/far expiries eventually disappear (and after long enough,
+        every expiry disappears). The TTL refresh and daily force-refresh in
+        reconnect() keep the resolution aligned with the live contract chain.
+
         Uses a lock to prevent concurrent downloads when on_open and subscribe()
         both trigger _resolve_angel_tokens at the same time.
         """
-        # If already loaded, return immediately
-        if self._scrip_master is not None:
+        now = time.time()
+        if (
+            not force
+            and self._scrip_master is not None
+            and (now - self._scrip_master_loaded_at) < self.SCRIP_MASTER_TTL_SECONDS
+        ):
             return
 
-        # If lock not yet initialised (shouldn't happen), just download without locking
+        # If lock not yet initialised (shouldn't happen), create it.
         if self._scrip_master_lock is None:
             self._scrip_master_lock = asyncio.Lock()
 
         async with self._scrip_master_lock:
-            # Double-check after acquiring the lock (another coroutine may have loaded it)
-            if self._scrip_master is not None:
+            # Double-check after acquiring the lock (another coroutine may have
+            # refreshed it while we were waiting).
+            now = time.time()
+            if (
+                not force
+                and self._scrip_master is not None
+                and (now - self._scrip_master_loaded_at) < self.SCRIP_MASTER_TTL_SECONDS
+            ):
                 return
 
             loop = asyncio.get_running_loop()
@@ -660,13 +701,18 @@ class AngelOneBrokerClient(BaseBrokerClient):
                     return json.loads(resp.read().decode())
 
             try:
-                self._scrip_master = await loop.run_in_executor(None, _download)
+                master = await loop.run_in_executor(None, _download)
+                self._scrip_master = master
+                self._scrip_master_loaded_at = time.time()
                 logger.info(
                     f"Angel One scrip master loaded: {len(self._scrip_master)} instruments."
                 )
             except Exception as e:
                 logger.error(f"Failed to download Angel One scrip master: {e}")
-                self._scrip_master = []
+                # Back off so a failed download isn't retried for every symbol.
+                self._scrip_master_loaded_at = time.time()
+                if self._scrip_master is None:
+                    self._scrip_master = []
 
 
 # ── Daily re-auth scheduler (module-level) ──────────────────────────

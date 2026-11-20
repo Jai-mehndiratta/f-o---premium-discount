@@ -48,6 +48,8 @@ export default function StatsBanner({ data, historicalStats }: StatsBannerProps)
     let sumWeightedNext = 0;
     let sumWeightedFar = 0;
     let sumWeight = 0;
+    let sumWeightNext = 0;
+    let sumWeightFar = 0;
 
     list.forEach((item) => {
       if (item.current_percent > 0) {
@@ -58,14 +60,26 @@ export default function StatsBanner({ data, historicalStats }: StatsBannerProps)
 
       const weight = item.cmp * item.lot_size;
       sumWeightedCurrent += item.current_percent * weight;
-      sumWeightedNext += item.next_percent * weight;
-      sumWeightedFar += item.far_percent * weight;
       sumWeight += weight;
+
+      // Only include an expiry in its average when at least one side actually
+      // has a quote. Otherwise a missing contract would drag the average to 0.
+      const hasNext = item.next_bid_available ?? item.next_percent !== 0;
+      const hasFar = item.far_bid_available ?? item.far_percent !== 0;
+
+      if (hasNext) {
+        sumWeightedNext += item.next_percent * weight;
+        sumWeightNext += weight;
+      }
+      if (hasFar) {
+        sumWeightedFar += item.far_percent * weight;
+        sumWeightFar += weight;
+      }
     });
 
     const weightedAvgCurrent = sumWeight > 0 ? (sumWeightedCurrent / sumWeight) : 0.0;
-    const weightedAvgNext = sumWeight > 0 ? (sumWeightedNext / sumWeight) : 0.0;
-    const weightedAvgFar = sumWeight > 0 ? (sumWeightedFar / sumWeight) : 0.0;
+    const weightedAvgNext = sumWeightNext > 0 ? (sumWeightedNext / sumWeightNext) : null;
+    const weightedAvgFar = sumWeightFar > 0 ? (sumWeightedFar / sumWeightFar) : null;
 
     // Top 5 premium stocks (most positive current_percent first)
     const topPremium = [...list]
@@ -100,7 +114,10 @@ export default function StatsBanner({ data, historicalStats }: StatsBannerProps)
   const vixPercentChange = hasHistoricalVix ? ((currentVix - yesterdayVix!) / yesterdayVix!) * 100 : null;
 
   // Format percentage display
-  const fmtPct = (val: number) => {
+  const fmtPct = (val: number | null) => {
+    if (val == null) {
+      return { text: "—", color: 'text-slate-400' };
+    }
     const prefix = val >= 0 ? "+" : "";
     const color = val >= 0 ? 'text-emerald-400' : 'text-rose-400';
     return { text: `${prefix}${val.toFixed(3)}%`, color };

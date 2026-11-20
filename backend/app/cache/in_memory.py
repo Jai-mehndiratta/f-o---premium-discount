@@ -36,7 +36,13 @@ class InMemoryCache(BaseCache):
                     "next_bid_percent": 0.0,
                     "next_ask_percent": 0.0,
                     "far_bid_percent": 0.0,
-                    "far_ask_percent": 0.0
+                    "far_ask_percent": 0.0,
+                    # Availability flags let the UI distinguish a genuine 0.00%
+                    # premium from an expiry whose quotes haven't arrived.
+                    "next_bid_available": False,
+                    "next_ask_available": False,
+                    "far_bid_available": False,
+                    "far_ask_available": False
                 }
             logger.info(f"InMemoryCache seeded with {len(self._cache)} static F&O metadata rows.")
             
@@ -73,6 +79,10 @@ class InMemoryCache(BaseCache):
                     item["next_ask_percent"] = 0.0
                     item["far_bid_percent"] = 0.0
                     item["far_ask_percent"] = 0.0
+                    item["next_bid_available"] = False
+                    item["next_ask_available"] = False
+                    item["far_bid_available"] = False
+                    item["far_ask_available"] = False
                 else:
                     item["current_future_bid"] = current_bid
                     item["current_bid_percent"] = round(((current_bid - spot) / spot) * 100, 4) if current_bid > 0 else 0.0
@@ -81,6 +91,10 @@ class InMemoryCache(BaseCache):
                     item["next_ask_percent"]    = round(((next_ask    - spot) / spot) * 100, 4) if next_ask    > 0 else 0.0
                     item["far_bid_percent"]     = round(((far_bid     - spot) / spot) * 100, 4) if far_bid     > 0 else 0.0
                     item["far_ask_percent"]     = round(((far_ask     - spot) / spot) * 100, 4) if far_ask     > 0 else 0.0
+                    item["next_bid_available"]  = next_bid > 0
+                    item["next_ask_available"]  = next_ask > 0
+                    item["far_bid_available"]   = far_bid > 0
+                    item["far_ask_available"]   = far_ask > 0
             else:
                 item["current_future_bid"] = 0.0
                 item["current_bid_percent"] = 0.0
@@ -89,6 +103,10 @@ class InMemoryCache(BaseCache):
                 item["next_ask_percent"] = 0.0
                 item["far_bid_percent"] = 0.0
                 item["far_ask_percent"] = 0.0
+                item["next_bid_available"] = False
+                item["next_ask_available"] = False
+                item["far_bid_available"] = False
+                item["far_ask_available"] = False
                 
             self._cache[symbol] = item
             return dict(item)

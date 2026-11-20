@@ -83,6 +83,10 @@ class WebSocketManager:
                     "next_ask_percent": val["next_ask_percent"],
                     "far_bid_percent": val["far_bid_percent"],
                     "far_ask_percent": val["far_ask_percent"],
+                    "next_bid_available": val.get("next_bid_available", False),
+                    "next_ask_available": val.get("next_ask_available", False),
+                    "far_bid_available": val.get("far_bid_available", False),
+                    "far_ask_available": val.get("far_ask_available", False),
                 }
             self._client_states[websocket] = client_state
 
@@ -138,6 +142,10 @@ class WebSocketManager:
                                     "next_ask_percent": current_data["next_ask_percent"],
                                     "far_bid_percent": current_data["far_bid_percent"],
                                     "far_ask_percent": current_data["far_ask_percent"],
+                                    "next_bid_available": current_data.get("next_bid_available", False),
+                                    "next_ask_available": current_data.get("next_ask_available", False),
+                                    "far_bid_available": current_data.get("far_bid_available", False),
+                                    "far_ask_available": current_data.get("far_ask_available", False),
                                 }
                             else:
                                 # Only include fields whose values actually changed
@@ -150,7 +158,11 @@ class WebSocketManager:
                                     "next_bid_percent", 
                                     "next_ask_percent", 
                                     "far_bid_percent", 
-                                    "far_ask_percent"
+                                    "far_ask_percent",
+                                    "next_bid_available",
+                                    "next_ask_available",
+                                    "far_bid_available",
+                                    "far_ask_available"
                                 ):
                                     if current_data[key] != last_data.get(key):
                                         changed_fields[key] = current_data[key]

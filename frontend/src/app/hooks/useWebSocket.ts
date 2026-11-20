@@ -11,6 +11,10 @@ export interface CompanyMarketData {
   next_ask_percent: number;
   far_bid_percent: number;
   far_ask_percent: number;
+  next_bid_available?: boolean;
+  next_ask_available?: boolean;
+  far_bid_available?: boolean;
+  far_ask_available?: boolean;
   current_future_bid?: number;
   current_percent?: number;
   next_percent?: number;
