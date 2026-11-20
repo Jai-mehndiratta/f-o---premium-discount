@@ -38,8 +38,17 @@ AsyncSessionLocal = async_sessionmaker(
 
 # PostgreSQL Sync Engine (CLI Tools/Migrations/Lot Size Seeding)
 logger.info("Initializing sync PostgreSQL engine...")
+# Be explicit about the DBAPI. A bare `postgresql://` URL can select a
+# different default driver depending on the SQLAlchemy release, which breaks
+# startup when that driver isn't installed.
+sync_url = settings.SYNC_DATABASE_URL
+if sync_url.startswith("postgresql://"):
+    sync_url = "postgresql+psycopg2://" + sync_url[len("postgresql://"):]
+elif sync_url.startswith("postgres://"):
+    sync_url = "postgresql+psycopg2://" + sync_url[len("postgres://"):]
+
 sync_engine = create_engine(
-    settings.SYNC_DATABASE_URL,
+    sync_url,
     echo=False,
     pool_pre_ping=True,
 )

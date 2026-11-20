@@ -1,6 +1,8 @@
 fastapi>=0.110.0
 uvicorn>=0.28.0
-sqlalchemy>=2.0.0
+# Stay on 2.0.x: 2.1 changes the default sync Postgres driver and other
+# behaviours this codebase was written against.
+sqlalchemy>=2.0.36,<2.1
 # SQLAlchemy's asyncio extension requires greenlet at runtime. It is not
 # pulled in by the base package, and recent Render builds run Python 3.14.
 greenlet>=3.2.4
